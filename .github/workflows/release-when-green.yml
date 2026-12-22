@@ -1,0 +1,60 @@
+# One-time helper: releases v0.1.52 to TestFlight once its iPhone tests pass,
+# without anyone's computer being on. Cancel this run to call it off. Safe to
+# delete the whole branch afterwards; it holds nothing else.
+name: release-when-green
+on:
+  push:
+    branches: [release-when-green]
+permissions:
+  actions: write
+  contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  BRANCH: dinner-planner
+  SHA: 06da59d4c8006440c0e4dc9e77b7bc174b16d8fd
+  TESTS: "51123618849"
+  TAG: v0.1.52
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    # A job may last six hours; eight in a row covers two days of waiting.
+    strategy:
+      max-parallel: 1
+      matrix:
+        round: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - shell: bash
+        run: |
+          set -u
+          deadline=$((SECONDS + 340 * 60))
+          rule='if .status != "completed" then "waiting" elif .conclusion == "success" then "passed" elif .conclusion == "cancelled" then "stopped" elif ([.jobs[] | select(.conclusion != "success" and .conclusion != "skipped" and (.steps | length) > 0)] | length) == 0 then "nomachine" else "failed" end'
+          last=""
+          while [ $SECONDS -lt $deadline ]; do
+            # Which run matters now: the release if it has been started, else the tests.
+            if ! release=$(gh run list --workflow release.yml --commit "$SHA" --json databaseId --jq '.[0].databaseId // empty'); then
+              sleep 60; continue
+            fi
+            run=${release:-$TESTS}
+            now=$(gh run view "$run" --json status,conclusion,jobs --jq "$rule" || true)
+            [ "$run $now" = "$last" ] || echo "$(date -u +%H:%M) run $run: ${now:-no answer}"
+            last="$run $now"
+            case "$now" in
+              passed)
+                if [ -n "$release" ]; then echo "Uploaded to TestFlight."; exit 0; fi
+                head=$(gh api "repos/$GH_REPO/commits/$BRANCH" --jq .sha) || { sleep 60; continue; }
+                if [ "$head" != "$SHA" ]; then echo "::error::$BRANCH moved on since these tests; not releasing"; exit 1; fi
+                gh workflow run release.yml --ref "$BRANCH" || { sleep 60; continue; }
+                gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" >/dev/null || echo "::warning::could not add the $TAG tag"
+                # Let the new run show up, so it is never started twice.
+                sleep 120 ;;
+              nomachine)
+                echo "GitHub had no machine free; asking again"
+                sleep 60; gh run rerun "$run" --failed || true; sleep 60 ;;
+              failed|stopped)
+                echo "::error::run $run $now; nothing more will be released"; exit 1 ;;
+              *) sleep 60 ;;
+            esac
+          done
+          echo "Still waiting; the next round carries on."
