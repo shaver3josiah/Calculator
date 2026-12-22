@@ -245,9 +245,12 @@ struct BoardCanvas: View {
                 .accessibilityLabel("Whiteboard picture")
             ForEach(boxes) { box in
                 if let right = box.right {
+                    // From the box to just past the writing, never off the picture.
+                    let start = box.x * geo.size.width - side / 2
+                    let end = min(right * geo.size.width + side / 2, geo.size.width - 3)
                     lineGlow(box)
-                        .frame(width: max((right - box.x) * geo.size.width + side, side), height: gap * 0.86)
-                        .position(x: (box.x + right) / 2 * geo.size.width, y: box.y * geo.size.height)
+                        .frame(width: max(end - start, side), height: gap * 0.86)
+                        .position(x: (start + end) / 2, y: box.y * geo.size.height)
                         .allowsHitTesting(false)
                 }
                 mark(box, side: side, reach: min(max(gap, side), 44))

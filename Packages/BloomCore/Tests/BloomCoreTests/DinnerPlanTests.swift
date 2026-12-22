@@ -70,7 +70,12 @@ final class DinnerPlanTests: XCTestCase {
         XCTAssertEqual(DishBook.icon(for: "Grilled steak"), "🥩")
         XCTAssertEqual(DishBook.icon(for: "Green beans"), "🫛")
         XCTAssertEqual(DishBook.icon(for: "Mac and cheese"), "🧀")
+        XCTAssertEqual(DishBook.icon(for: "Pot roast"), "🍖")
+        XCTAssertEqual(DishBook.icon(for: "Roast chicken"), "🍗")
         XCTAssertEqual(DishBook.icon(for: "Grandma's surprise"), "🍽️")
+        for idea in DishBook.ideas where idea != "Eating out" {
+            XCTAssertNotEqual(DishBook.icon(for: idea), "🍽️", "\(idea) has no picture")
+        }
     }
 
     func testBoxStaysOnThePicture() {

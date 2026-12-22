@@ -138,6 +138,12 @@ final class DinnerUITests: XCTestCase {
 
         button("Month").tap()
         shot("5-month")
+        // Today is never tucked behind the dishes, even on the smallest phone.
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US")
+        format.dateFormat = "EEEE, MMM d"
+        let today = button(format.string(from: Date()) + ",")
+        XCTAssertLessThanOrEqual(today.frame.maxY, app.staticTexts["Tap a dish, then tap a day"].frame.minY)
         XCTAssertTrue(button(", Tacos, Rice, Nachos").exists)
     }
 

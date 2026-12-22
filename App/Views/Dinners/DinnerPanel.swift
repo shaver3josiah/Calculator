@@ -290,7 +290,7 @@ private struct WeekMenu: View {
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
         .modifier(DaySlot(day: day))
-        .id(day)
+        .id(DinnerMode.week.row(day))
     }
 }
 
@@ -336,7 +336,7 @@ private struct MonthMenu: View {
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .fill(dishes.isEmpty ? .clear : theme.color("surface2")))
         .modifier(DaySlot(day: day))
-        .id(day)
+        .id(DinnerMode.month.row(day))
     }
 }
 

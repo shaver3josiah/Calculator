@@ -57,7 +57,7 @@ struct RecipeWritePanel: View {
                 TextField("Serves 4", text: bind(\.serves), prompt: Text("Serves 4").foregroundStyle(theme.color("muted")))
                 TextField("45 min", text: bind(\.time), prompt: Text("45 min").foregroundStyle(theme.color("muted")))
                 HStack(spacing: 4) {
-                    TextField("Calories", text: caloriesText, prompt: Text("Calories").foregroundStyle(theme.color("muted")))
+                    TextField("Calories", text: caloriesText, prompt: Text(w.calories == nil ? "Calories" : "0").foregroundStyle(theme.color("muted")))
                         .keyboardType(.numberPad)
                         .fixedSize(horizontal: w.calories != nil, vertical: false)
                     if w.calories != nil {

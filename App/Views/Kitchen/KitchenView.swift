@@ -17,9 +17,9 @@ struct KitchenView: View {
                 // the day is already on screen.
                 .onChange(of: dinners.reveal) { _, target in
                     if reduceMotion || !theme.motionEnabled {
-                        scroller.scrollTo(target.day)
+                        scroller.scrollTo(dinners.mode.row(target.day))
                     } else {
-                        withAnimation(.easeInOut(duration: 0.3)) { scroller.scrollTo(target.day) }
+                        withAnimation(.easeInOut(duration: 0.3)) { scroller.scrollTo(dinners.mode.row(target.day)) }
                     }
                 }
         }

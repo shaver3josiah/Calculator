@@ -11,6 +11,10 @@ enum DinnerMode: String, CaseIterable {
         case .board: return "Whiteboard"
         }
     }
+
+    /// Scroll target for a day. Week and month are both on screen while one
+    /// fades into the other, so they can't share a name.
+    func row(_ day: String) -> String { "\(rawValue)-\(day)" }
 }
 
 /// What is under her finger while she drags.
@@ -50,7 +54,10 @@ final class DinnerStore {
         didSet { JSONStore.shared.set(.whiteboards, boards) }
     }
 
-    var mode: DinnerMode = .week
+    var mode: DinnerMode = .week {
+        // On a small phone today can sit behind the dishes; bring it out.
+        didSet { if mode != oldValue, isOnToday { showToday() } }
+    }
     /// Any date inside the week or month on screen.
     var anchor = Date()
     /// A dish she tapped in the tray; the next day she taps receives it.

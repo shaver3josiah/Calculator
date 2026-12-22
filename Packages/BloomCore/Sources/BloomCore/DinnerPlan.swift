@@ -138,7 +138,8 @@ public enum DishBook {
         ("tuna", "🐟"), ("shrimp", "🍤"), ("eggplant", "🍆"), ("egg", "🍳"), ("rice", "🍚"), ("fries", "🍟"),
         ("sweet potato", "🍠"), ("potato", "🥔"), ("mashed", "🥔"), ("corn", "🌽"), ("green bean", "🫛"), ("bean", "🫘"),
         ("peas", "🫛"), ("broccoli", "🥦"), ("carrot", "🥕"), ("mushroom", "🍄"),
-        ("cheese", "🧀"), ("fruit", "🍓"), ("apple", "🍎"), ("lemonade", "🍋"), ("tea", "🍵")
+        ("cheese", "🧀"), ("fruit", "🍓"), ("apple", "🍎"), ("lemonade", "🍋"), ("tea", "🍵"),
+        ("nacho", "🧀"), ("coleslaw", "🥗"), ("roast", "🍖")
     ]
 
     /// A little picture for any dish name, so she never has to pick one.
