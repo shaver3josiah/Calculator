@@ -102,20 +102,23 @@ public enum BoardReader {
     }
 
     private static func place(_ anchors: [(day: Int?, text: BoardText)], among texts: [BoardText]) -> [BoardBox] {
-        let left = anchors.map(\.text.minX).min() ?? 0
+        let left: Double = anchors.map(\.text.minX).min() ?? 0
         // One tidy column when the writing starts at about the same place.
         let aligned = anchors.allSatisfy { $0.text.minX - left < 0.12 }
-        return anchors.map { day, t in
-            let nextColumn = anchors.map(\.text)
-                .filter { $0.minX > t.minX + 0.12 && abs($0.midY - t.midY) < t.height }
-                .map(\.minX).min() ?? 1
-            let right = texts
-                .filter { abs($0.midY - t.midY) < 0.6 * t.height && $0.minX >= t.minX && $0.minX < nextColumn }
-                .map(\.maxX).max() ?? t.maxX
-            return BoardBox(x: max((aligned ? left : t.minX) - 0.05, 0.04), y: t.midY,
-                            right: min(max(right, t.maxX), nextColumn), day: day)
+        var boxes: [BoardBox] = []
+        for (day, t) in anchors {
+            var nextColumn = 1.0
+            for other in anchors where other.text.minX > t.minX + 0.12 && abs(other.text.midY - t.midY) < t.height {
+                nextColumn = min(nextColumn, other.text.minX)
+            }
+            var right = t.maxX
+            for other in texts where other.minX >= t.minX && other.minX < nextColumn {
+                if abs(other.midY - t.midY) < 0.6 * t.height { right = max(right, other.maxX) }
+            }
+            let start: Double = aligned ? left : t.minX
+            boxes.append(BoardBox(x: max(start - 0.05, 0.04), y: t.midY, right: min(right, nextColumn), day: day))
         }
-        .sorted { ($0.y, $0.x) < ($1.y, $1.x) }
+        return boxes.sorted { a, b in a.y == b.y ? a.x < b.x : a.y < b.y }
     }
 }
 
