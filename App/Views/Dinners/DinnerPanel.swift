@@ -474,6 +474,8 @@ struct DishTray: View {
             UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous)
                 .fill(theme.color("surface"))
                 .shadow(color: theme.color("shadow"), radius: 12, y: -3)
+                // To the very edge, or days show below it when the phone is sideways.
+                .ignoresSafeArea(edges: [.bottom, .horizontal])
         }
     }
 
