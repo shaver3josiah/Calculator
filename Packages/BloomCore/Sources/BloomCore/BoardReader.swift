@@ -102,7 +102,7 @@ public enum BoardReader {
     }
 
     private static func place(_ anchors: [(day: Int?, text: BoardText)], among texts: [BoardText]) -> [BoardBox] {
-        let left: Double = anchors.map(\.text.minX).min() ?? 0
+        let left: Double = anchors.map { $0.text.minX }.min() ?? 0
         // One tidy column when the writing starts at about the same place.
         let aligned = anchors.allSatisfy { $0.text.minX - left < 0.12 }
         var boxes: [BoardBox] = []
