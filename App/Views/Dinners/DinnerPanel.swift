@@ -1,0 +1,574 @@
+import SwiftUI
+import BloomCore
+
+/// Kitchen > Dinners. One idea to learn: tap a dish, tap a day. Holding and
+/// dragging does the same thing, and pinching flips week and month, but nothing
+/// here needs a gesture.
+struct DinnerPanel: View {
+    @Environment(ThemeStore.self) private var theme
+    @Environment(SoundStore.self) private var sound
+    @Environment(DinnerStore.self) private var dinners
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Picker("View", selection: modeBinding) {
+                ForEach(DinnerMode.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+
+            header
+
+            switch dinners.mode {
+            case .week:
+                WeekMenu().transition(zoom(from: 1.06))
+            case .month:
+                MonthMenu().transition(zoom(from: 0.94))
+            case .board:
+                BoardPanel().transition(.opacity)
+            }
+        }
+        .simultaneousGesture(MagnifyGesture().onEnded { pinch in
+            if pinch.magnification < 0.8, dinners.mode == .week { switchTo(.month) }
+            if pinch.magnification > 1.25, dinners.mode == .month { switchTo(.week) }
+        })
+        .sensoryFeedback(.impact(weight: .light), trigger: dinners.placements) { _, _ in sound.hapticsEnabled }
+        .sensoryFeedback(.error, trigger: dinners.refusals) { _, _ in sound.hapticsEnabled }
+        .onAppear { dinners.catchUpToToday() }
+    }
+
+    private func zoom(from scale: CGFloat) -> AnyTransition {
+        guard theme.motionEnabled, !reduceMotion else { return .opacity }
+        return .scale(scale: scale, anchor: .top).combined(with: .opacity)
+    }
+
+    private var modeBinding: Binding<DinnerMode> {
+        Binding(get: { dinners.mode }, set: { switchTo($0) })
+    }
+
+    private func switchTo(_ mode: DinnerMode) {
+        guard mode != dinners.mode else { return }
+        sound.play("modeswitch")
+        glide { dinners.mode = mode }
+    }
+
+    private func glide(_ change: () -> Void) {
+        if theme.motionEnabled && !reduceMotion {
+            withAnimation(BloomMotion.glide, change)
+        } else {
+            change()
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            arrow("chevron.left", dinners.mode == .month ? "Previous month" : "Previous week") { dinners.step(-1) }
+            Spacer()
+            VStack(spacing: 2) {
+                Text(dinners.mode == .month
+                     ? dinners.anchor.formatted(.dateTime.month(.wide).year())
+                     : DinnerFormat.week(dinners.weekDays))
+                    .font(bloomNumber(21, weight: .semibold))
+                    .foregroundStyle(theme.color("deep"))
+                    .contentTransition(.opacity)
+                if dinners.isOnToday {
+                    Text(dinners.mode == .month ? "This month" : "This week")
+                        .foregroundStyle(theme.color("muted"))
+                } else {
+                    Text("Back to today")
+                        .foregroundStyle(theme.color("accentInk"))
+                }
+            }
+            .font(bloomBody(12, weight: .semibold))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .onTapGesture { glide { dinners.anchor = Date() } }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(dinners.isOnToday ? [] : .isButton)
+            Spacer()
+            arrow("chevron.right", dinners.mode == .month ? "Next month" : "Next week") { dinners.step(1) }
+        }
+    }
+
+    private func arrow(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button { glide(action) } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(theme.color("primaryStrong"))
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(theme.color("surfaceSoft")))
+        }
+        .buttonStyle(TactilePressStyle(cornerRadius: 22))
+        .accessibilityLabel(label)
+    }
+}
+
+// MARK: - Days
+
+/// Everything a day does, in either view: tap, take a drop, be picked up, and
+/// shake its head when it's full.
+private struct DaySlot: ViewModifier {
+    @Environment(ThemeStore.self) private var theme
+    @Environment(SoundStore.self) private var sound
+    @Environment(DinnerStore.self) private var dinners
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let day: String
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        let dishes = dinners.plan.dishes(on: day)
+        let slot = content
+            .background {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(targeted ? theme.color("surfaceSoft") : .clear)
+                    .strokeBorder(targeted ? theme.color("primary") : .clear, lineWidth: 1.5)
+            }
+            .contentShape(Rectangle())
+            .modifier(Shake(turns: reduceMotion ? 0 : CGFloat(dinners.refusals[day, default: 0])))
+            .onTapGesture(perform: tap)
+            .dropDestination(for: DinnerDrag.self) { items, _ in
+                items.first.map(drop) ?? false
+            } isTargeted: { over in
+                withAnimation(.easeOut(duration: 0.15)) { targeted = over }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(DinnerFormat.day(day) + ", "
+                                + (dishes.isEmpty ? "nothing planned" : dishes.map(\.name).joined(separator: ", ")))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { tap() }
+        if dishes.isEmpty {
+            slot
+        } else {
+            slot.draggable(DinnerDrag.dinner(day: day)) {
+                Text(dishes.map { DishBook.icon(for: $0.name) }.joined(separator: " "))
+                    .font(.system(size: 26))
+                    .padding(12)
+            }
+        }
+    }
+
+    private func tap() {
+        guard let dish = dinners.picked else {
+            dinners.openDay = DayRef(id: day)
+            return
+        }
+        // A refused dish stays in hand so she can just tap another day.
+        if place(dish) { withAnimation(BloomMotion.springSoft) { dinners.picked = nil } }
+    }
+
+    private func drop(_ item: DinnerDrag) -> Bool {
+        switch item {
+        case .dish(let dish):
+            return place(dish)
+        case .dinner(let from):
+            let result = withAnimation(BloomMotion.springSoft) { dinners.move(from: from, to: day) }
+            if result != .unchanged { sound.play("success") }
+            return result != .unchanged
+        }
+    }
+
+    private func place(_ dish: PlannedDish) -> Bool {
+        let result = withAnimation(BloomMotion.springSoft) { dinners.add(dish, to: day) }
+        sound.play(result == .added ? "success" : "error")
+        return result == .added
+    }
+}
+
+private struct Shake: GeometryEffect {
+    var turns: CGFloat
+    var animatableData: CGFloat {
+        get { turns }
+        set { turns = newValue }
+    }
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 7 * sin(turns * .pi * 6), y: 0))
+    }
+}
+
+/// The week as a written menu: one card, seven lines, like the whiteboard.
+private struct WeekMenu: View {
+    @Environment(ThemeStore.self) private var theme
+    @Environment(DinnerStore.self) private var dinners
+    @Environment(KitchenStore.self) private var kitchen
+
+    var body: some View {
+        Card(padding: 8) {
+            VStack(spacing: 0) {
+                ForEach(dinners.weekDays, id: \.self) { date in
+                    row(date)
+                    if date != dinners.weekDays.last {
+                        Rectangle()
+                            .fill(theme.color("line").opacity(0.6))
+                            .frame(height: 1)
+                            .padding(.leading, 62)
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ date: Date) -> some View {
+        let day = DinnerCalendar.key(date)
+        let dishes = dinners.plan.dishes(on: day)
+        let isToday = DinnerCalendar.current.isDateInToday(date)
+        let isPast = !isToday && date < Date()
+        return HStack(spacing: 14) {
+            VStack(spacing: 1) {
+                Text(date.formatted(.dateTime.weekday(.abbreviated)))
+                    .font(bloomBody(10, weight: .bold))
+                    .textCase(.uppercase)
+                Text(date.formatted(.dateTime.day()))
+                    .font(bloomNumber(19, weight: .semibold))
+            }
+            .foregroundStyle(isToday ? .white : theme.color("deep"))
+            .frame(width: 42, height: 42)
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(isToday ? theme.color("primaryStrong") : .clear))
+
+            if dishes.isEmpty {
+                Text(dinners.picked == nil ? "Nothing yet" : "Put it here")
+                    .font(bloomBody(14, weight: dinners.picked == nil ? .regular : .semibold))
+                    .foregroundStyle(dinners.picked == nil ? theme.color("muted") : theme.color("accentInk"))
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(dishes) { dish in
+                        HStack(spacing: 8) {
+                            Text(DishBook.icon(for: dish.name)).font(.system(size: 16))
+                            Text(DinnerFormat.name(dish, kitchen.savedRecipes))
+                                .font(bloomBody(15, weight: .semibold))
+                                .foregroundStyle(theme.color("text"))
+                                .lineLimit(1)
+                        }
+                        .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .opacity(isPast ? 0.55 : 1)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+        .modifier(DaySlot(day: day))
+    }
+}
+
+private struct MonthMenu: View {
+    @Environment(ThemeStore.self) private var theme
+    @Environment(DinnerStore.self) private var dinners
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 7)
+
+    var body: some View {
+        Card(padding: 10) {
+            LazyVGrid(columns: columns, spacing: 3) {
+                ForEach(dinners.weekDays, id: \.self) { date in
+                    Text(date.formatted(.dateTime.weekday(.narrow)))
+                        .font(bloomBody(11, weight: .bold))
+                        .foregroundStyle(theme.color("muted"))
+                        .accessibilityHidden(true)
+                }
+                ForEach(Array(DinnerCalendar.monthGrid(of: dinners.anchor).enumerated()), id: \.offset) { _, date in
+                    if let date { cell(date) } else { Color.clear }
+                }
+            }
+        }
+    }
+
+    private func cell(_ date: Date) -> some View {
+        let day = DinnerCalendar.key(date)
+        let dishes = dinners.plan.dishes(on: day)
+        let isToday = DinnerCalendar.current.isDateInToday(date)
+        return VStack(spacing: 3) {
+            Text(date.formatted(.dateTime.day()))
+                .font(bloomNumber(14, weight: .semibold))
+                .foregroundStyle(isToday ? .white : theme.color("deep"))
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(isToday ? theme.color("primaryStrong") : .clear))
+            Text(dishes.map { DishBook.icon(for: $0.name) }.joined())
+                .font(.system(size: 13))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(height: 16)
+        }
+        .frame(maxWidth: .infinity, minHeight: 52)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(dishes.isEmpty ? .clear : theme.color("surface2")))
+        .modifier(DaySlot(day: day))
+    }
+}
+
+// MARK: - Dishes
+
+/// The strip of dishes she can tap or pick up.
+struct DishPills: View {
+    @Environment(ThemeStore.self) private var theme
+    let dishes: [PlannedDish]
+    var picked: PlannedDish?
+    let onTap: (PlannedDish) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(dishes, id: \.name) { dish in
+                    let isPicked = picked?.isSameDish(as: dish) == true
+                    pill(dish, isPicked: isPicked)
+                        .onTapGesture { onTap(dish) }
+                        .draggable(DinnerDrag.dish(dish)) { pill(dish, isPicked: true) }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(dish.name)
+                        .accessibilityAddTraits(isPicked ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction { onTap(dish) }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func pill(_ dish: PlannedDish, isPicked: Bool) -> some View {
+        HStack(spacing: 7) {
+            Text(DishBook.icon(for: dish.name)).font(.system(size: 18))
+            Text(dish.name)
+                .font(bloomBody(14, weight: .semibold))
+                .foregroundStyle(isPicked ? .white : theme.color("deep"))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .background(Capsule().fill(isPicked ? theme.color("primaryStrong") : theme.color("surfaceSoft")))
+        .contentShape(Capsule())
+    }
+}
+
+/// Docked under the menu. Its one line of text always says what to do next.
+struct DishTray: View {
+    @Environment(ThemeStore.self) private var theme
+    @Environment(SoundStore.self) private var sound
+    @Environment(DinnerStore.self) private var dinners
+    @Environment(KitchenStore.self) private var kitchen
+    @State private var query = ""
+    @State private var searching = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                if searching {
+                    TextField("Find or type a dish", text: $query,
+                              prompt: Text("Find or type a dish").foregroundStyle(theme.color("muted")))
+                        .font(bloomBody(15))
+                        .foregroundStyle(theme.color("text"))
+                        .focused($focused)
+                        .submitLabel(.done)
+                        .onAppear { focused = true }
+                        .onSubmit {
+                            guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                            if let first = dinners.tray(recipes: kitchen.savedRecipes, query: query).first { pick(first) }
+                        }
+                } else {
+                    Text(hint)
+                        .font(bloomBody(13, weight: .semibold))
+                        .foregroundStyle(dinners.picked == nil ? theme.color("muted") : theme.color("accentInk"))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .contentTransition(.opacity)
+                }
+                Spacer(minLength: 0)
+                Button(action: toggle) {
+                    Image(systemName: searching || dinners.picked != nil ? "xmark" : "plus.magnifyingglass")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(theme.color("primaryStrong"))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(searching ? "Close search" : dinners.picked != nil ? "Put it back" : "Find or type a dish")
+            }
+            .padding(.leading, 18)
+            .padding(.trailing, 8)
+
+            DishPills(dishes: dinners.tray(recipes: kitchen.savedRecipes, query: query), picked: dinners.picked, onTap: pick)
+        }
+        .padding(.bottom, 10)
+        .background(theme.color("surface"))
+        .overlay(alignment: .top) {
+            Rectangle().fill(theme.color("line")).frame(height: 1)
+        }
+    }
+
+    private var hint: String {
+        if let dish = dinners.picked { return "Now tap a day for \(dish.name)" }
+        return "Tap a dish, then tap a day"
+    }
+
+    private func toggle() {
+        withAnimation(BloomMotion.springSoft) {
+            if searching {
+                closeSearch()
+            } else if dinners.picked != nil {
+                dinners.picked = nil
+            } else {
+                searching = true
+            }
+        }
+    }
+
+    private func pick(_ dish: PlannedDish) {
+        sound.play("memory")
+        withAnimation(BloomMotion.springSoft) {
+            dinners.picked = dinners.picked?.isSameDish(as: dish) == true ? nil : dish
+            closeSearch()
+        }
+    }
+
+    private func closeSearch() {
+        searching = false
+        focused = false
+        query = ""
+    }
+}
+
+// MARK: - One day
+
+struct DaySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(ThemeStore.self) private var theme
+    @Environment(SoundStore.self) private var sound
+    @Environment(DinnerStore.self) private var dinners
+    @Environment(KitchenStore.self) private var kitchen
+    let day: String
+    @State private var query = ""
+
+    private var dishes: [PlannedDish] { dinners.plan.dishes(on: day) }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if !dishes.isEmpty {
+                        Card(padding: 6) {
+                            VStack(spacing: 0) { ForEach(dishes) { row($0) } }
+                        }
+                    }
+                    if dishes.count < DinnerPlan.maxDishes {
+                        adder
+                    } else {
+                        Text("That's a full dinner: \(DinnerPlan.maxDishes) dishes.")
+                            .font(bloomBody(14))
+                            .foregroundStyle(theme.color("muted"))
+                    }
+                    if !dishes.isEmpty { moveAndClear }
+                }
+                .padding(16)
+            }
+            .background(theme.color("bg"))
+            .navigationTitle(DinnerFormat.day(day))
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: UUID.self) { id in
+                SavedRecipeDetail(recipeId: id, closeBook: { dismiss() })
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .tint(theme.color("accentInk"))
+        .presentationDetents([.medium, .large])
+    }
+
+    private func row(_ dish: PlannedDish) -> some View {
+        let recipe = kitchen.savedRecipes.first { $0.id == dish.recipeId }
+        return HStack(spacing: 10) {
+            Text(DishBook.icon(for: dish.name)).font(.system(size: 22))
+            if let recipe {
+                NavigationLink(value: recipe.id) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(recipe.name)
+                            .font(bloomBody(16, weight: .semibold))
+                            .foregroundStyle(theme.color("text"))
+                        Text(recipe.time.isEmpty ? "Open recipe" : "\(recipe.time) \u{00B7} Open recipe")
+                            .font(bloomBody(12))
+                            .foregroundStyle(theme.color("accentInk"))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text(dish.name)
+                    .font(bloomBody(16, weight: .semibold))
+                    .foregroundStyle(theme.color("text"))
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            }
+            Button {
+                sound.play("clear")
+                withAnimation(BloomMotion.springSoft) { dinners.remove(dish, from: day) }
+            } label: {
+                Image(systemName: "minus.circle")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(theme.color("muted"))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Take off \(dish.name)")
+        }
+        .padding(.leading, 10)
+    }
+
+    private var adder: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("Find or type a dish", text: $query,
+                      prompt: Text("Find or type a dish").foregroundStyle(theme.color("muted")))
+                .font(bloomBody(16))
+                .foregroundStyle(theme.color("text"))
+                .submitLabel(.done)
+                .onSubmit {
+                    let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !typed.isEmpty { add(options.first { $0.name.lowercased() == typed.lowercased() } ?? PlannedDish(name: typed)) }
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 48)
+                .background(RoundedRectangle(cornerRadius: 14).fill(theme.color("surface")))
+            DishPills(dishes: options, onTap: add)
+                .padding(.horizontal, -16)
+        }
+    }
+
+    private var options: [PlannedDish] {
+        dinners.tray(recipes: kitchen.savedRecipes, query: query)
+            .filter { option in !dishes.contains { $0.isSameDish(as: option) } }
+    }
+
+    private func add(_ dish: PlannedDish) {
+        let result = withAnimation(BloomMotion.springSoft) { dinners.add(dish, to: day) }
+        sound.play(result == .added ? "success" : "error")
+        if result == .added { query = "" }
+    }
+
+    private var moveAndClear: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            DatePicker("Move to", selection: Binding(
+                get: { DinnerCalendar.date(day) ?? Date() },
+                set: { date in
+                    if dinners.move(from: day, to: DinnerCalendar.key(date)) != .unchanged {
+                        sound.play("success")
+                        dismiss()
+                    }
+                }
+            ), displayedComponents: .date)
+            .font(bloomBody(15, weight: .semibold))
+            .foregroundStyle(theme.color("deep"))
+            .frame(minHeight: 48)
+            Button(role: .destructive) {
+                dinners.clear(day)
+                sound.play("clear")
+                dismiss()
+            } label: {
+                Label("Clear this dinner", systemImage: "trash")
+                    .font(bloomBody(14, weight: .medium))
+                    .frame(minHeight: 44)
+            }
+            .tint(.red)
+        }
+    }
+}

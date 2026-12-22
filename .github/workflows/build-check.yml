@@ -61,9 +61,14 @@ jobs:
           udid=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['isAvailable']))")
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
           echo "Using simulator $udid"
-      - name: Run App unit tests
+      - name: Put a whiteboard photo in the simulator's library
+        run: |
+          xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
+          xcrun simctl addmedia "${{ steps.sim.outputs.udid }}" UITests/whiteboard.jpg
+      - name: Run App unit and UI tests
         run: |
           set -o pipefail
+          mkdir -p /tmp/bloom-shots
           xcodebuild test \
             -project Bloom.xcodeproj \
             -scheme Bloom \
@@ -71,6 +76,15 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+      # Nobody on this project has a Mac: these pictures are how the screens get
+      # looked at before a build reaches her phone.
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: /tmp/bloom-shots
+          if-no-files-found: ignore
       - name: Verify bundled sounds and fonts
         run: |
           set -e

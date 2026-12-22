@@ -73,6 +73,7 @@ struct RootView: View {
         .sheet(isPresented: studioPresentedBinding) {
             SoundStudioView()
         }
+        .modifier(DinnerPresentations())
     }
 
     private func explainLockIfBlocking(_ device: UIDeviceOrientation) {

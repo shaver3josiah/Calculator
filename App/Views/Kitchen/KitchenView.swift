@@ -4,6 +4,7 @@ struct KitchenView: View {
     @Environment(ThemeStore.self) private var theme
     @Environment(KitchenStore.self) private var store
     @Environment(SoundStore.self) private var sound
+    @Environment(DinnerStore.self) private var dinners
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Namespace private var pillSpace
@@ -19,6 +20,11 @@ struct KitchenView: View {
             }
             .padding(16)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if store.activeTab == .dinners && dinners.mode != .board {
+                DishTray().transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
         .background {
             ZStack {
                 theme.color("bg")
@@ -31,6 +37,8 @@ struct KitchenView: View {
     @ViewBuilder
     private var activePanel: some View {
         switch store.activeTab {
+        case .dinners:
+            DinnerPanel()
         case .convert:
             ConvertPanel()
         case .recipe:
@@ -49,7 +57,9 @@ struct KitchenView: View {
     }
 
     private var kitchenTabs: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
+            tabButton("Dinners", tab: .dinners)
+                .discoverable("kitchen.tab.dinners", cornerRadius: theme.radius)
             tabButton("Convert", tab: .convert)
                 .discoverable("kitchen.tab.convert", cornerRadius: theme.radius)
             tabButton("Recipe", tab: .recipe)
@@ -77,6 +87,8 @@ struct KitchenView: View {
         } label: {
             Text(title)
                 .font(bloomBody(14, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
                 .background {

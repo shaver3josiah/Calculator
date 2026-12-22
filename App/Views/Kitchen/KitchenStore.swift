@@ -16,7 +16,7 @@ struct SavedRecipe: Codable, Equatable, Identifiable {
 }
 
 enum KitchenTab: String, CaseIterable {
-    case convert, recipe, visualize
+    case dinners, convert, recipe, visualize
 }
 
 /// The two procedurally-drawn Visualize countertop finishes.
@@ -26,7 +26,7 @@ enum CounterFinish: String, CaseIterable {
 
 @Observable
 final class KitchenStore {
-    var activeTab: KitchenTab = .convert
+    var activeTab: KitchenTab = .dinners
     var savedRecipes: [SavedRecipe] {
         didSet { JSONStore.shared.set(.recipes, savedRecipes) }
     }
