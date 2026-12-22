@@ -129,16 +129,16 @@ final class DinnerUITests: XCTestCase {
         field.typeText("Rice\n")
         shot("4-day-sheet")
         // Still typing: the next dish goes straight in, and nothing is hidden.
-        field.typeText("Salad")
-        XCTAssertTrue(dish("Salad").isHittable)
+        field.typeText("Nachos")   // not a starter dish, so only this sheet offers it
+        XCTAssertTrue(dish("Nachos").isHittable)
         shot("4b-day-sheet-typing")
         field.typeText("\n")
         app.navigationBars.buttons["Done"].tap()
-        XCTAssertTrue(button(", Tacos, Rice, Salad").exists)
+        XCTAssertTrue(button(", Tacos, Rice, Nachos").exists)
 
         button("Month").tap()
         shot("5-month")
-        XCTAssertTrue(button(", Tacos, Rice, Salad").exists)
+        XCTAssertTrue(button(", Tacos, Rice, Nachos").exists)
     }
 
     func testHidingTheDishesEvenWhileTyping() {
