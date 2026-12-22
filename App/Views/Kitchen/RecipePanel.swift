@@ -71,6 +71,7 @@ struct RecipeWritePanel: View {
                 HStack(spacing: 4) {
                     TextField("Calories", text: caloriesText, prompt: Text(w.calories == nil ? "Calories" : "0").foregroundStyle(theme.color("muted")))
                         .keyboardType(.numberPad)
+                        .minimumScaleFactor(1)   // or it shrinks beside its own "cal"
                         .fixedSize(horizontal: w.calories != nil, vertical: false)
                     if w.calories != nil {
                         Text("cal").foregroundStyle(theme.color("muted"))

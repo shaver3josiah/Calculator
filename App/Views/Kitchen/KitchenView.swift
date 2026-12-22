@@ -16,10 +16,12 @@ struct KitchenView: View {
                 // No anchor: scroll only as far as it takes, and not at all when
                 // the day is already on screen.
                 .onChange(of: dinners.reveal) { _, target in
-                    if reduceMotion || !theme.motionEnabled {
-                        scroller.scrollTo(dinners.mode.row(target.day))
-                    } else {
-                        withAnimation(.easeInOut(duration: 0.3)) { scroller.scrollTo(dinners.mode.row(target.day)) }
+                    Task { @MainActor in
+                        // Switching to Month asks for a day that isn't laid out yet.
+                        try? await Task.sleep(for: .milliseconds(60))
+                        withAnimation(reduceMotion || !theme.motionEnabled ? nil : .easeInOut(duration: 0.3)) {
+                            scroller.scrollTo(dinners.mode.row(target.day))
+                        }
                     }
                 }
         }

@@ -97,8 +97,8 @@ struct BoardPanel: View {
     /// The week at a glance: one bar per box, filled as dinners get checked off.
     private func petalsDone(_ board: Whiteboard) -> some View {
         HStack(spacing: 5) {
-            ForEach(board.boxes.sorted { $0.y < $1.y }) { box in
-                Capsule().fill(theme.color(box.checked ? "primaryStrong" : "surfaceSoft"))
+            ForEach(0..<board.boxes.count, id: \.self) { i in
+                Capsule().fill(theme.color(i < board.doneCount ? "primaryStrong" : "surfaceSoft"))
             }
         }
         .frame(height: 5)

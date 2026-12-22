@@ -67,8 +67,8 @@ final class DinnerUITests: XCTestCase {
 
     private func checkNothingOverlaps(_ screen: String, file: StaticString = #filePath, line: UInt = #line) throws {
         Thread.sleep(forTimeInterval: 1)
-        let strip = app.buttons["Hide dishes"]
-        let floor = strip.exists ? strip.frame.minY : .greatestFiniteMagnitude
+        let floor = ["Hide dishes", "Show dishes"].map { app.buttons[$0] }.filter(\.exists).map(\.frame.minY).min()
+            ?? .greatestFiniteMagnitude
         let items = visible(try app.snapshot(), in: app.frame, above: floor)
         XCTAssertGreaterThan(items.count, 5, screen, file: file, line: line)
         for (i, a) in items.enumerated() {
@@ -78,6 +78,15 @@ final class DinnerUITests: XCTestCase {
                                "\(screen): '\(a.name)' \(a.frame) is on top of '\(b.name)' \(b.frame)", file: file, line: line)
             }
         }
+    }
+
+    /// Today is never tucked behind the dishes, even on the smallest phone.
+    private func checkTodayShows() {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US")
+        format.dateFormat = "EEEE, MMM d"
+        XCTAssertLessThanOrEqual(button(format.string(from: Date()) + ",").frame.maxY,
+                                 button("Hide dishes").frame.minY + 1)
     }
 
     func testNothingOverlaps() throws {
@@ -92,6 +101,7 @@ final class DinnerUITests: XCTestCase {
         button("Show dishes").tap()
         button("Month").tap()
         try checkNothingOverlaps("month")
+        checkTodayShows()
         shot("20-month")
         button("Whiteboard").tap()
         try checkNothingOverlaps("whiteboard")
@@ -196,12 +206,7 @@ final class DinnerUITests: XCTestCase {
 
         button("Month").tap()
         shot("5-month")
-        // Today is never tucked behind the dishes, even on the smallest phone.
-        let format = DateFormatter()
-        format.locale = Locale(identifier: "en_US")
-        format.dateFormat = "EEEE, MMM d"
-        let today = button(format.string(from: Date()) + ",")
-        XCTAssertLessThanOrEqual(today.frame.maxY, app.staticTexts["Tap a dish, then tap a day"].frame.minY)
+        checkTodayShows()
         XCTAssertTrue(button(", Tacos, Rice, Nachos").exists)
     }
 

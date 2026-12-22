@@ -70,6 +70,7 @@ jobs:
           xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
           xcrun simctl addmedia "${{ steps.sim.outputs.udid }}" UITests/whiteboard.jpg
       - name: Run App unit and UI tests
+        id: small
         run: |
           set -o pipefail
           mkdir -p /tmp/bloom-shots
@@ -85,6 +86,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
       # What fits the smallest phone can still go wrong on the largest one.
       - name: Check the largest iPhone
+        if: success() || (failure() && steps.small.outcome == 'failure')
         run: |
           set -eo pipefail
           xcrun simctl shutdown "${{ steps.sim.outputs.udid }}" || true
