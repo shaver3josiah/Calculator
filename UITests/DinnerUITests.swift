@@ -130,7 +130,7 @@ final class DinnerUITests: XCTestCase {
         shot("4-day-sheet")
         // Still typing: the next dish goes straight in, and nothing is hidden.
         field.typeText("Salad")
-        XCTAssertTrue(app.buttons["Salad"].firstMatch.isHittable)
+        XCTAssertTrue(dish("Salad").isHittable)
         shot("4b-day-sheet-typing")
         field.typeText("\n")
         app.navigationBars.buttons["Done"].tap()
@@ -155,7 +155,7 @@ final class DinnerUITests: XCTestCase {
         button("Find or type a dish").tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.textFields.firstMatch.typeText("Enchil")
-        XCTAssertTrue(app.buttons["Enchil"].firstMatch.isHittable, "her dish must sit above the keyboard")
+        XCTAssertTrue(dish("Enchil").isHittable, "her dish must sit above the keyboard")
         shot("18-tray-typing")
         button("Hide dishes").tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
@@ -194,7 +194,8 @@ final class DinnerUITests: XCTestCase {
 
         // A tap on empty board hides everything but the X, and never adds a box.
         picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.96)).tap()
-        XCTAssertTrue(app.staticTexts["1 of 7 done"].waitForNonExistence(timeout: 3))
+        // (The page behind also says "1 of 7 done", so look for a control.)
+        XCTAssertTrue(app.buttons["Edit boxes"].waitForNonExistence(timeout: 3))
         XCTAssertTrue(button("Close picture").isHittable)
         shot("8b-only-the-x")
 
@@ -204,7 +205,7 @@ final class DinnerUITests: XCTestCase {
         XCTAssertTrue(button("Close picture").isHittable)
         XCTAssertGreaterThan(picture.frame.height, app.frame.height * 0.98)
         XCUIDevice.shared.orientation = .portrait
-        XCTAssertTrue(app.staticTexts["1 of 7 done"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Edit boxes"].waitForExistence(timeout: 5))
 
         // The turn button does the same for a phone locked upright.
         button("Turn sideways").tap()
