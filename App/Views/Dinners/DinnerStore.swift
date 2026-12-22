@@ -72,6 +72,8 @@ final class DinnerStore {
     var pictureSource: PictureSource?
     var openBoard: Whiteboard?
     private var justTaken: Whiteboard?
+    /// A picture fresh from the camera opens ready for its checkboxes.
+    var isNewBoard = false
 
     /// Per day, so a second refusal elsewhere never re-shakes the first one.
     private(set) var refusals: [String: Int] = [:]
@@ -253,6 +255,7 @@ final class DinnerStore {
     /// Called once the camera has fully closed: two covers can't trade places
     /// in the same breath.
     func openJustTaken() {
+        isNewBoard = justTaken != nil
         openBoard = justTaken
         justTaken = nil
     }

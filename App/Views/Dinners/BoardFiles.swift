@@ -1,5 +1,7 @@
 import UIKit
 import ImageIO
+import Vision
+import BloomCore
 
 /// Her whiteboard pictures on disk, one JPEG each beside the app's other data.
 /// They never touch her camera roll, and they're covered by her phone backup.
@@ -50,6 +52,24 @@ enum BoardFiles {
         let image = UIImage(cgImage: cg)
         cache.setObject(image, forKey: key)
         return image
+    }
+
+    /// Finds the writing on a picture. Runs on the phone; nothing is uploaded.
+    static func read(_ id: UUID) async -> [BoardText] {
+        await Task.detached(priority: .userInitiated) {
+            guard let picture = load(id, maxPixel: Int(maxEdge))?.cgImage else { return [] }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.customWords = Calendar.current.weekdaySymbols + Calendar.current.shortWeekdaySymbols
+            try? VNImageRequestHandler(cgImage: picture).perform([request])
+            return (request.results ?? []).compactMap { found in
+                // Vision counts up from the bottom; the app counts down from the top.
+                let r = found.boundingBox
+                return found.topCandidates(1).first.map {
+                    BoardText($0.string, minX: r.minX, maxX: r.maxX, minY: 1 - r.maxY, maxY: 1 - r.minY)
+                }
+            }
+        }.value
     }
 
     static func delete(_ id: UUID) {

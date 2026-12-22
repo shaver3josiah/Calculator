@@ -121,12 +121,40 @@ final class DinnerUITests: XCTestCase {
         field.tap()
         field.typeText("Rice\n")
         shot("4-day-sheet")
-        button("Done").tap()
-        XCTAssertTrue(button(", Tacos, Rice").exists)
+        // Still typing: the next dish goes straight in, and nothing is hidden.
+        field.typeText("Salad")
+        XCTAssertTrue(app.buttons["Salad"].firstMatch.isHittable)
+        shot("4b-day-sheet-typing")
+        field.typeText("\n")
+        app.navigationBars.buttons["Done"].tap()
+        XCTAssertTrue(button(", Tacos, Rice, Salad").exists)
 
         button("Month").tap()
         shot("5-month")
-        XCTAssertTrue(button(", Tacos, Rice").exists)
+        XCTAssertTrue(button(", Tacos, Rice, Salad").exists)
+    }
+
+    func testHidingTheDishesEvenWhileTyping() {
+        button("Hide dishes").tap()
+        XCTAssertFalse(app.buttons["Tacos"].waitForExistence(timeout: 1))
+        shot("17-tray-folded")
+
+        // Remembered after closing the app, and days still open for planning.
+        app.terminate()
+        app.launch()
+        swipeUpOnKitchen()
+        button("Show dishes").tap()
+
+        button("Find or type a dish").tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.textFields.firstMatch.typeText("Enchil")
+        XCTAssertTrue(app.buttons["Enchil"].firstMatch.isHittable, "her dish must sit above the keyboard")
+        shot("18-tray-typing")
+        button("Hide dishes").tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(button("Show dishes").isHittable)
+        XCTAssertTrue(button("Kitchen").isHittable, "the tabs come back")
+        button("Show dishes").tap()
     }
 
     func testWhiteboardCheckboxes() {
@@ -139,34 +167,60 @@ final class DinnerUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
+        // It reads the menu and puts a box beside every day by itself.
         let picture = app.images["Whiteboard picture"].firstMatch
         XCTAssertTrue(picture.waitForExistence(timeout: 15), app.debugDescription)
-        for y in [0.3, 0.5, 0.7] {
-            picture.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: y)).tap()
-        }
-        XCTAssertTrue(app.staticTexts["0 of 3 done"].waitForExistence(timeout: 3))
-        shot("7-boxes-added")
+        let saturday = app.buttons["Remove checkbox, Saturday"]
+        XCTAssertTrue(saturday.waitForExistence(timeout: 40), app.debugDescription)
+        shot("7-boxes-found")
+        // Her own box, anywhere she likes; and one she doesn't want.
+        picture.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.12)).tap()
+        saturday.tap()
 
         button("Check off").tap()
-        app.buttons["Checkbox"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["1 of 3 done"].waitForExistence(timeout: 3))
-        // A stray tap on the picture must not add a box in this mode.
-        picture.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.9)).tap()
-        XCTAssertTrue(app.staticTexts["1 of 3 done"].exists)
+        XCTAssertTrue(app.staticTexts["0 of 7 done"].waitForExistence(timeout: 3))
+        // Tapping the dinner is enough: "Tacos", not the little box.
+        picture.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.34)).tap()
+        XCTAssertTrue(app.staticTexts["1 of 7 done"].waitForExistence(timeout: 3))
+        XCTAssertEqual(app.buttons["Checkbox, Monday"].value as? String, "checked")
         shot("8-checked-off")
 
-        // Boxes ride along when she zooms in, and still take taps.
-        picture.pinch(withScale: 2, velocity: 2)
-        shot("9-zoomed")
+        // A tap on empty board hides everything but the X, and never adds a box.
+        picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.96)).tap()
+        XCTAssertTrue(app.staticTexts["1 of 7 done"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(button("Close picture").isHittable)
+        shot("8b-only-the-x")
 
-        // Turning the phone must not close the picture.
+        // Turning the phone fills the screen the other way and keeps it open.
         XCUIDevice.shared.orientation = .landscapeLeft
         shot("10-landscape")
-        XCTAssertTrue(app.staticTexts["1 of 3 done"].exists)
+        XCTAssertTrue(button("Close picture").isHittable)
+        XCTAssertGreaterThan(picture.frame.height, app.frame.height * 0.98)
         XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(app.staticTexts["1 of 7 done"].waitForExistence(timeout: 5))
 
-        button("Done").tap()
-        shot("11-archive")
-        XCTAssertTrue(app.staticTexts["1 of 3 done"].exists)
+        // The turn button does the same for a phone locked upright.
+        button("Turn sideways").tap()
+        shot("10b-turned")
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+
+        // X goes straight back to the app, right way up.
+        button("Close picture").tap()
+        XCTAssertTrue(button("Kitchen").waitForExistence(timeout: 5))
+        shot("11-back-in-the-app")
+        XCTAssertLessThan(app.frame.width, app.frame.height)
+        XCTAssertTrue(app.staticTexts["1 of 7 done"].exists)
+        button("Archive").tap()
+        shot("11b-archive")
+
+        // Finishing the week.
+        button("full screen").tap()
+        for box in app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Checkbox'")).allElementsBoundByIndex
+        where box.value as? String == "not checked" { box.tap() }
+        XCTAssertTrue(app.staticTexts["All 7 done"].waitForExistence(timeout: 3))
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/bloom-shots/9-all-done.png"))
+        picture.pinch(withScale: 2, velocity: 2)
+        shot("9-zoomed")
+        button("Close picture").tap()
     }
 }

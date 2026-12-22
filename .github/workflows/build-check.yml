@@ -23,6 +23,17 @@ jobs:
         run: bash scripts/fetch_fonts.sh
       - name: Generate Xcode project
         run: xcodegen generate
+      - name: Pick a simulator
+        id: sim
+        run: |
+          set -e
+          # The smallest iPhone still supported: if a screen fits here it fits hers.
+          runtime=$(xcrun simctl list runtimes available -j | python3 -c "import json,sys;print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if 'iOS' in r['name']][-1])")
+          udid=$(xcrun simctl create "Small iPhone" com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime")
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          echo "Using simulator $udid"
+          # A new simulator takes minutes to boot; let it do that during the build.
+          xcrun simctl boot "$udid"
       - name: Build app (no signing, compile gate)
         run: |
           set -o pipefail
@@ -54,15 +65,6 @@ jobs:
       # App-layer unit tests (BloomAppTests). BloomCore's pure logic runs on
       # Linux in test.yml; the stores in App/ import SwiftUI, so they need a
       # booted simulator and can only run here.
-      - name: Pick a simulator
-        id: sim
-        run: |
-          set -e
-          # The smallest iPhone still supported: if a screen fits here it fits hers.
-          runtime=$(xcrun simctl list runtimes available -j | python3 -c "import json,sys;print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if 'iOS' in r['name']][-1])")
-          udid=$(xcrun simctl create "Small iPhone" com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime")
-          echo "udid=$udid" >> "$GITHUB_OUTPUT"
-          echo "Using simulator $udid"
       - name: Put a whiteboard photo in the simulator's library
         run: |
           xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b

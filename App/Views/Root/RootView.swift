@@ -10,6 +10,7 @@ struct RootView: View {
     @Environment(ProjectionStore.self) private var projectionStore
     @Environment(KitchenStore.self) private var kitchenStore
     @Environment(DinnerStore.self) private var dinnerStore
+    @State private var isTyping = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var vSize
@@ -54,6 +55,12 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
             explainLockIfBlocking(UIDevice.current.orientation)
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isTyping = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isTyping = false
+        }
         // Budget's "Project it in the garden" handoff: the epoch bump lands here
         // and the tab switch gives ProjectionView fresh identity (the switch
         // branch changes; portrait additionally uses .id(selectedTab)), so
@@ -79,7 +86,8 @@ struct RootView: View {
     }
 
     private func explainLockIfBlocking(_ device: UIDeviceOrientation) {
-        guard !toldAboutLock else { return }
+        // An open whiteboard turns freely, whatever the pin says.
+        guard !toldAboutLock, dinnerStore.openBoard == nil else { return }
         let pref = themeStore.orientation
         let blocked = (pref == .portrait && device.isLandscape) || (pref == .landscape && device.isPortrait)
         guard blocked else { return }
@@ -177,7 +185,11 @@ struct RootView: View {
                     .keyboardDoneBar()
                     .id(selectedTab)
                     .transition(contentTransition)
-                BloomTabBar(selection: $selectedTab, onSelect: switchTab, onSwipeUp: swipedUp)
+                // On a small phone the tabs riding up over the keyboard would
+                // leave no room for the dishes she's typing for.
+                if !(isTyping && selectedTab == .kitchen) {
+                    BloomTabBar(selection: $selectedTab, onSelect: switchTab, onSwipeUp: swipedUp)
+                }
             }
             .frame(maxWidth: 700)
             .frame(maxWidth: .infinity)
@@ -211,13 +223,11 @@ struct RootView: View {
                         .foregroundStyle(themeStore.color("deep"))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
-                    Text("CALCULATOR & PROJECTIONS")
-                        .minimumScaleFactor(0.7)
-                        .font(bloomBody(9, weight: .semibold))
-                        .foregroundStyle(themeStore.color("muted"))
-                        .tracking(1.2)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)   // squeeze, never wrap under the card
+                    // The whole line or a whole word, never "PROJECTI\u{2026}".
+                    ViewThatFits(in: .horizontal) {
+                        tagline("CALCULATOR & PROJECTIONS")
+                        tagline("CALCULATOR")
+                    }
                 }
                 .transition(.opacity)
                 Spacer()
@@ -231,6 +241,14 @@ struct RootView: View {
         .padding(.horizontal, 18)
         .padding(.top, 12)
         .padding(.bottom, 10)
+    }
+
+    private func tagline(_ text: String) -> some View {
+        Text(text)
+            .font(bloomBody(9, weight: .semibold))
+            .foregroundStyle(themeStore.color("muted"))
+            .tracking(1.2)
+            .lineLimit(1)
     }
 
     private var headerButtons: some View {

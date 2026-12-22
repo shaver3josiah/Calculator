@@ -348,6 +348,7 @@ struct DishFinder: View {
     @Binding var query: String
     @Binding var filter: DishFilter
     var startsTyping = false
+    var onTyping: (Bool) -> Void = { _ in }
     let onSubmit: () -> Void
     @FocusState private var focused: Bool
 
@@ -359,8 +360,14 @@ struct DishFinder: View {
                 .foregroundStyle(theme.color("text"))
                 .submitLabel(.done)
                 .focused($focused)
-                .onSubmit(onSubmit)
+                .onSubmit {
+                    let hadText = !query.trimmingCharacters(in: .whitespaces).isEmpty
+                    onSubmit()
+                    // Stay ready for the next dish; return on an empty box is "I'm done".
+                    if hadText, !startsTyping { focused = true }
+                }
                 .onAppear { if startsTyping { focused = true } }
+                .onChange(of: focused) { _, now in onTyping(now) }
             Menu {
                 Picker("Show", selection: $filter) {
                     ForEach(DishFilter.choices, id: \.self) { Text($0.label).tag($0) }
@@ -415,6 +422,8 @@ struct DishPills: View {
             }
             .padding(.horizontal, 16)
         }
+        // Browsing the results shouldn't take the keyboard away.
+        .scrollDismissesKeyboard(.never)
     }
 
     private func pill(_ dish: PlannedDish, isPicked: Bool) -> some View {
@@ -434,18 +443,50 @@ struct DishPills: View {
 }
 
 /// Docked under the menu. Its one line of text always says what to do next.
+/// Folds down to a slim bar when she'd rather see the whole week.
 struct DishTray: View {
     @Environment(ThemeStore.self) private var theme
     @Environment(SoundStore.self) private var sound
     @Environment(DinnerStore.self) private var dinners
     @Environment(KitchenStore.self) private var kitchen
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
     @State private var filter = DishFilter.all
     @State private var searching = false
+    @AppStorage("dinners.trayOpen") private var isOpen = true
 
     var body: some View {
+        Group {
+            if isOpen { openTray } else { foldedTray }
+        }
+        .background(theme.color("surface"))
+        .overlay(alignment: .top) {
+            Rectangle().fill(theme.color("line")).frame(height: 1)
+        }
+        .clipped()
+    }
+
+    private var foldedTray: some View {
+        Button { fold(false) } label: {
+            HStack(spacing: 6) {
+                Text("Show dishes")
+                Image(systemName: "chevron.up").font(.system(size: 11, weight: .bold))
+            }
+            .font(bloomBody(13, weight: .semibold))
+            .foregroundStyle(theme.color("accentInk"))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
+            if drag.predictedEndTranslation.height < -30 { fold(false) }
+        })
+        .transition(.opacity)
+    }
+
+    private var openTray: some View {
         VStack(spacing: 4) {
-            HStack(spacing: 8) {
+            HStack(spacing: 0) {
                 if searching {
                     DishFinder(query: $query, filter: $filter, startsTyping: true) {
                         guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
@@ -469,16 +510,40 @@ struct DishTray: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(searching ? "Close search" : dinners.picked != nil ? "Put it back" : "Find or type a dish")
+                Button { fold(true) } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(theme.color("muted"))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Hide dishes")
             }
             .padding(.leading, 18)
-            .padding(.trailing, 8)
+            .padding(.trailing, 6)
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
+                let aim = drag.predictedEndTranslation
+                if aim.height > 40, aim.height > abs(aim.width) { fold(true) }
+            })
 
             DishPills(dishes: found, picked: dinners.picked, onTap: pick)
         }
         .padding(.bottom, 10)
-        .background(theme.color("surface"))
-        .overlay(alignment: .top) {
-            Rectangle().fill(theme.color("line")).frame(height: 1)
+        .transition(.opacity)
+    }
+
+    /// Folding also puts everything down: no dish left in hand, no keyboard
+    /// left up with nothing to type into.
+    private func fold(_ away: Bool) {
+        sound.play("modeswitch")
+        withAnimation(reduceMotion || !theme.motionEnabled ? nil : BloomMotion.springSoft) {
+            if away {
+                closeSearch()
+                dinners.picked = nil
+            }
+            isOpen = !away
         }
     }
 
@@ -529,6 +594,7 @@ struct DaySheet: View {
     let day: String
     @State private var query = ""
     @State private var filter = DishFilter.all
+    @State private var height = PresentationDetent.medium
 
     private var dishes: [PlannedDish] { dinners.plan.dishes(on: day) }
 
@@ -552,6 +618,7 @@ struct DaySheet: View {
                 }
                 .padding(16)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(theme.color("bg"))
             .navigationTitle(DinnerFormat.day(day))
             .navigationBarTitleDisplayMode(.inline)
@@ -563,7 +630,7 @@ struct DaySheet: View {
             }
         }
         .tint(theme.color("accentInk"))
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $height)
     }
 
     private func row(_ dish: PlannedDish) -> some View {
@@ -608,7 +675,8 @@ struct DaySheet: View {
 
     private var adder: some View {
         VStack(alignment: .leading, spacing: 10) {
-            DishFinder(query: $query, filter: $filter) {
+            // Half a small phone minus a keyboard is nothing, so typing gets it all.
+            DishFinder(query: $query, filter: $filter, onTyping: { if $0 { height = .large } }) {
                 let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !typed.isEmpty { add(options.first { $0.name.lowercased() == typed.lowercased() } ?? PlannedDish(name: typed)) }
             }

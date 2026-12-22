@@ -201,12 +201,19 @@ public struct BoardBox: Codable, Equatable, Identifiable, Sendable {
     public var x: Double
     public var y: Double
     public var checked: Bool
+    /// Where the line of writing ends, when the app found this line itself.
+    /// Optional so boxes saved before this still open.
+    public var right: Double?
+    /// 1 is Sunday, like Calendar.
+    public var day: Int?
 
-    public init(id: UUID = UUID(), x: Double, y: Double, checked: Bool = false) {
+    public init(id: UUID = UUID(), x: Double, y: Double, checked: Bool = false, right: Double? = nil, day: Int? = nil) {
         self.id = id
         self.x = min(max(x, 0), 1)
         self.y = min(max(y, 0), 1)
         self.checked = checked
+        self.right = right
+        self.day = day
     }
 }
 

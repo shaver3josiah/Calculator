@@ -112,3 +112,51 @@ final class DishBookTests: XCTestCase {
         XCTAssertNil(RecipeParse.calories(nil))
     }
 }
+
+final class BoardReaderTests: XCTestCase {
+    private func line(_ text: String, _ y: Double, x: Double = 0.15, to maxX: Double = 0.6, height: Double = 0.04) -> BoardText {
+        BoardText(text, minX: x, maxX: maxX, minY: y - height / 2, maxY: y + height / 2)
+    }
+
+    func testAWeeklyMenuGetsOneBoxPerDay() {
+        let names = ["Sun Pot roast", "Mon: Tacos", "Tues Salmon", "Wednesdoy eggs", "Thu", "FRIDAY pizza", "Sat Leftovers"]
+        var texts = [line("Dinner Menu", 0.1, x: 0.3, height: 0.06)]
+        for (i, name) in names.enumerated() {
+            texts.append(line(name, 0.23 + Double(i) * 0.108))
+            texts.append(line("thaw night before", 0.24 + Double(i) * 0.108, x: 0.67, to: 0.97, height: 0.02))
+        }
+        let boxes = BoardReader.boxes(for: texts.shuffled())
+        XCTAssertEqual(boxes.map(\.day), [1, 2, 3, 4, 5, 6, 7])
+        XCTAssertEqual(Set(boxes.map(\.x)).count, 1, "one tidy column")
+        XCTAssertEqual(boxes[0].right ?? 0, 0.97, accuracy: 0.001)
+
+        // Tapping the dinner finds its box; the title and the margin find none.
+        XCTAssertEqual(BoardReader.box(at: 0.5, 0.34, in: boxes)?.day, 2)
+        XCTAssertNil(BoardReader.box(at: 0.5, 0.1, in: boxes))
+        XCTAssertNil(BoardReader.box(at: 0.02, 0.34, in: boxes))
+    }
+
+    func testDaysInColumnsStayInTheirColumns() {
+        let texts = [line("Mon", 0.2, x: 0.1, to: 0.2), line("Tue", 0.2, x: 0.4, to: 0.5), line("Wed", 0.2, x: 0.7, to: 0.8)]
+        let boxes = BoardReader.boxes(for: texts)
+        XCTAssertEqual(boxes.map(\.day), [2, 3, 4])
+        XCTAssertEqual(BoardReader.box(at: 0.45, 0.2, in: boxes)?.day, 3)
+    }
+
+    func testAListWithoutDaysSkipsItsTitle() {
+        let texts = [line("This Week", 0.1, height: 0.1), line("Tacos", 0.3), line("Soup", 0.4), line("Fries", 0.5)]
+        XCTAssertEqual(BoardReader.boxes(for: texts).map { ($0.y * 10).rounded() }, [3, 4, 5])
+        XCTAssertTrue(BoardReader.boxes(for: []).isEmpty)
+    }
+
+    func testFoodIsNotADay() {
+        for food in ["Fries", "Sundae bar", "Monkey bread", "Satay", "Wedge salad"] { XCTAssertNil(BoardReader.weekday(food), food) }
+    }
+
+    func testBoxesSavedBeforeStillOpen() throws {
+        let old = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","x":0.1,"y":0.2,"checked":true}"#
+        let box = try JSONDecoder().decode(BoardBox.self, from: Data(old.utf8))
+        XCTAssertNil(box.right)
+        XCTAssertNil(BoardReader.box(at: 0.1, 0.2, in: [box]))
+    }
+}
