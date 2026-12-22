@@ -212,6 +212,7 @@ struct RootView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     Text("CALCULATOR & PROJECTIONS")
+                        .minimumScaleFactor(0.7)
                         .font(bloomBody(9, weight: .semibold))
                         .foregroundStyle(themeStore.color("muted"))
                         .tracking(1.2)

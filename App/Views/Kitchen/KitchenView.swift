@@ -41,6 +41,9 @@ struct KitchenView: View {
                 DishTray().transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        // On the whole page, tray included: on a small phone two spread fingers
+        // rarely both land on the menu itself.
+        .simultaneousGesture(MagnifyGesture().onEnded { pinched($0.magnification) })
         .background {
             ZStack {
                 theme.color("bg")
@@ -48,6 +51,18 @@ struct KitchenView: View {
             }
             .ignoresSafeArea()
         }
+    }
+
+    private func pinched(_ scale: CGFloat) {
+        guard store.activeTab == .dinners else { return }
+        let target: DinnerMode
+        switch dinners.mode {
+        case .week where scale < 0.8: target = .month
+        case .month where scale > 1.25: target = .week
+        default: return
+        }
+        sound.play("modeswitch")
+        withAnimation(theme.motionEnabled && !reduceMotion ? BloomMotion.glide : nil) { dinners.mode = target }
     }
 
     @ViewBuilder

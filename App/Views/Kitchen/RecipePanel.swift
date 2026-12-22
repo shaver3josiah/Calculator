@@ -58,6 +58,9 @@ struct RecipeWritePanel: View {
                 TextField("45 min", text: bind(\.time), prompt: Text("45 min").foregroundStyle(theme.color("muted")))
                 TextField("Calories", text: caloriesText, prompt: Text("Calories").foregroundStyle(theme.color("muted")))
                     .keyboardType(.numberPad)
+                if w.calories != nil {
+                    Text("cal").foregroundStyle(theme.color("muted"))
+                }
             }
             .font(bloomBody(14))
             .foregroundStyle(theme.color("text"))
@@ -67,15 +70,26 @@ struct RecipeWritePanel: View {
             HStack {
                 sectionHeader("Kind of dish")
                 Spacer()
-                Picker("Kind of dish", selection: Binding(
-                    get: { drafts.recipeWrite.category },
-                    set: { drafts.recipeWrite.category = $0 }
-                )) {
-                    Text("Automatic (\(DishBook.category(for: w.name).rawValue))").tag(DishCategory?.none)
-                    ForEach(DishCategory.allCases, id: \.self) { Text($0.rawValue).tag(DishCategory?.some($0)) }
+                let kind = (w.category ?? DishBook.category(for: w.name)).rawValue
+                Menu {
+                    Picker("Kind of dish", selection: Binding(
+                        get: { drafts.recipeWrite.category },
+                        set: { drafts.recipeWrite.category = $0 }
+                    )) {
+                        Text("Guess from the name").tag(DishCategory?.none)
+                        ForEach(DishCategory.allCases, id: \.self) { Text($0.rawValue).tag(DishCategory?.some($0)) }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(kind)
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                    }
+                    .font(bloomBody(14, weight: .semibold))
+                    .foregroundStyle(theme.color("accentInk"))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                .pickerStyle(.menu)
-                .tint(theme.color("accentInk"))
+                .accessibilityLabel("Kind of dish, \(kind)")
             }
             .frame(minHeight: 44)
 

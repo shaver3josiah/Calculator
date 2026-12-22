@@ -8,7 +8,7 @@ final class DinnerUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         app.launch()
         // Swiping up on Kitchen, from the calculator, opens this week.
-        button("Kitchen").swipeUp()
+        swipeUpOnKitchen()
         XCTAssertTrue(app.staticTexts["This week"].waitForExistence(timeout: 10))
     }
 
@@ -16,6 +16,12 @@ final class DinnerUITests: XCTestCase {
         let match = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(match.waitForExistence(timeout: 10), "no button saying \(text)")
         return match
+    }
+
+    /// A thumb-length flick. The element's own swipeUp() stays inside its 38pt.
+    private func swipeUpOnKitchen() {
+        let start = button("Kitchen").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -110)))
     }
 
     override func tearDown() {
@@ -46,7 +52,7 @@ final class DinnerUITests: XCTestCase {
         shot("12-recipe-form")
         button("Save to My Recipes").tap()
 
-        button("Kitchen").swipeUp()
+        swipeUpOnKitchen()   // Kitchen was left on Recipe: a plain tap would stay there
         button("Find or type a dish").tap()
         button("Show All").tap()
         button("My recipes").tap()
@@ -86,16 +92,16 @@ final class DinnerUITests: XCTestCase {
 
     func testPlanningByDrag() {
         // Hold a dish and drag it onto an open day.
-        button("Pizza").tap()
+        button("Tacos").tap()
         button("nothing planned").tap()
         drag(button("Spaghetti"), to: button("nothing planned"))
         XCTAssertTrue(button(", Spaghetti").exists)
 
         // Drag one dinner onto the other: they trade places, neither is lost.
-        let pizzaDay = button(", Pizza").label.replacingOccurrences(of: ", Pizza", with: "")
-        drag(button(", Pizza"), to: button(", Spaghetti"))
-        XCTAssertTrue(button(pizzaDay + ", Spaghetti").exists)
-        XCTAssertTrue(button(", Pizza").exists)
+        let tacosDay = button(", Tacos").label.replacingOccurrences(of: ", Tacos", with: "")
+        drag(button(", Tacos"), to: button(", Spaghetti"))
+        XCTAssertTrue(button(tacosDay + ", Spaghetti").exists)
+        XCTAssertTrue(button(", Tacos").exists)
         shot("3-week-dragged")
     }
 

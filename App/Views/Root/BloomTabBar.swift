@@ -16,8 +16,10 @@ struct BloomTabBar: View {
                 ) {
                     if selection != tab { onSelect(tab) }
                 }
-                .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { drag in
-                    if drag.translation.height < -30, abs(drag.translation.width) < -drag.translation.height {
+                .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
+                    // Where the flick was headed, so a short quick one counts too.
+                    let aim = drag.predictedEndTranslation
+                    if aim.height < -40, abs(aim.width) < -aim.height {
                         onSwipeUp(tab)
                     }
                 })

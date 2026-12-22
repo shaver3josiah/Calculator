@@ -27,10 +27,6 @@ struct DinnerPanel: View {
                 BoardPanel().transition(.opacity)
             }
         }
-        .simultaneousGesture(MagnifyGesture().onEnded { pinch in
-            if pinch.magnification < 0.8, dinners.mode == .week { switchTo(.month) }
-            if pinch.magnification > 1.25, dinners.mode == .month { switchTo(.week) }
-        })
         .sensoryFeedback(.impact(weight: .light), trigger: dinners.placements) { _, _ in sound.hapticsEnabled }
         .sensoryFeedback(.error, trigger: dinners.refusals) { _, _ in sound.hapticsEnabled }
         .onAppear { dinners.catchUpToToday() }
