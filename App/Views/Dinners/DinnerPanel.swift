@@ -11,11 +11,9 @@ struct DinnerPanel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 14) {
-            Picker("View", selection: modeBinding) {
-                ForEach(DinnerMode.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
+        VStack(spacing: 10) {
+            KTabBar(items: DinnerMode.allCases.map(\.label), selection: modeBinding)
+                .fixedSize()
 
             header
 
@@ -42,8 +40,10 @@ struct DinnerPanel: View {
         return .scale(scale: scale, anchor: .top).combined(with: .opacity)
     }
 
-    private var modeBinding: Binding<DinnerMode> {
-        Binding(get: { dinners.mode }, set: { switchTo($0) })
+    private var modeBinding: Binding<String> {
+        Binding(get: { dinners.mode.label }, set: { label in
+            if let mode = DinnerMode.allCases.first(where: { $0.label == label }) { switchTo(mode) }
+        })
     }
 
     private func switchTo(_ mode: DinnerMode) {
@@ -247,8 +247,8 @@ private struct WeekMenu: View {
         }
         .opacity(isPast ? 0.55 : 1)
         .padding(.horizontal, 6)
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
         .modifier(DaySlot(day: day))
     }
 }

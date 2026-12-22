@@ -16,13 +16,38 @@ final class DinnerUITests: XCTestCase {
         return match
     }
 
+    override func tearDown() {
+        if (testRun?.failureCount ?? 0) > 0 { shot("failed-" + name.filter(\.isLetter)) }
+        super.tearDown()
+    }
+
+    /// A drop only counts once the finger has settled over the target.
+    private func drag(_ from: XCUIElement, to: XCUIElement) {
+        from.press(forDuration: 1.2, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1)
+    }
+
     private func shot(_ name: String) {
         Thread.sleep(forTimeInterval: 0.9)   // let the springs settle
         try? XCUIScreen.main.screenshot().pngRepresentation
             .write(to: URL(fileURLWithPath: "/tmp/bloom-shots/\(name).png"))
     }
 
-    func testPlanningByTapAndByDrag() {
+    func testPlanningByDrag() {
+        // Hold a dish and drag it onto an open day.
+        button("Pizza").tap()
+        button("nothing planned").tap()
+        drag(button("Spaghetti"), to: button("nothing planned"))
+        XCTAssertTrue(button(", Spaghetti").exists)
+
+        // Drag one dinner onto the other: they trade places, neither is lost.
+        let pizzaDay = button(", Pizza").label.replacingOccurrences(of: ", Pizza", with: "")
+        drag(button(", Pizza"), to: button(", Spaghetti"))
+        XCTAssertTrue(button(pizzaDay + ", Spaghetti").exists)
+        XCTAssertTrue(button(", Pizza").exists)
+        shot("3-week-dragged")
+    }
+
+    func testPlanningByTap() {
         shot("1-week-empty")
 
         // Tap a dish, tap a day.
@@ -31,20 +56,12 @@ final class DinnerUITests: XCTestCase {
         button("nothing planned").tap()
         XCTAssertTrue(button(", Tacos").exists)
 
-        // Hold a dish and drag it onto the next open day.
-        button("Spaghetti").press(forDuration: 0.8, thenDragTo: button("nothing planned"))
-        XCTAssertTrue(button(", Spaghetti").exists)
-
-        // Drag one dinner onto the other: they trade places, neither is lost.
-        let tacoDay = button(", Tacos").label.replacingOccurrences(of: ", Tacos", with: "")
-        button(", Tacos").press(forDuration: 0.8, thenDragTo: button(", Spaghetti"))
-        XCTAssertTrue(button(tacoDay + ", Spaghetti").exists)
-        XCTAssertTrue(button(", Tacos").exists)
-        shot("3-week-planned")
-
         // Tapping a day with nothing in hand opens it.
         button(", Tacos").tap()
-        button("Rice").tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Rice\n")
         shot("4-day-sheet")
         button("Done").tap()
         XCTAssertTrue(button(", Tacos, Rice").exists)
@@ -60,7 +77,9 @@ final class DinnerUITests: XCTestCase {
         button("Choose one from Photos").tap()
         let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 30), app.debugDescription)
-        photo.tap()
+        // The picker runs in another process, so its cells never report as tappable.
+        Thread.sleep(forTimeInterval: 2)
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
         let picture = app.images["Whiteboard picture"]
         XCTAssertTrue(picture.waitForExistence(timeout: 15), app.debugDescription)
