@@ -27,6 +27,8 @@ public enum StoreKey: String, CaseIterable, Sendable {
     case orientationPref = "bloom_orientation_v2"
     case calcDecimals = "bloom_calcdecimals"
     case notesArchive = "bloom_notesarchive"
+    case dinners = "bloom_dinners"
+    case whiteboards = "bloom_whiteboards"
 }
 
 public final class JSONStore: @unchecked Sendable {

@@ -13,10 +13,16 @@ struct SavedRecipe: Codable, Equatable, Identifiable {
     /// The page a link recipe came from. Optional: recipes saved before this
     /// field existed decode without it (their link, if any, is in `notes`).
     var sourceUrl: String?
+    /// Per serving. Optional like sourceUrl: older recipes decode without it.
+    var calories: Int?
+    /// Only set when she overrules the guess made from the name.
+    var category: DishCategory?
+
+    var kind: DishCategory { category ?? DishBook.category(for: name) }
 }
 
 enum KitchenTab: String, CaseIterable {
-    case convert, recipe, visualize
+    case dinners, convert, recipe, visualize
 }
 
 /// The two procedurally-drawn Visualize countertop finishes.
@@ -26,7 +32,7 @@ enum CounterFinish: String, CaseIterable {
 
 @Observable
 final class KitchenStore {
-    var activeTab: KitchenTab = .convert
+    var activeTab: KitchenTab = .dinners
     var savedRecipes: [SavedRecipe] {
         didSet { JSONStore.shared.set(.recipes, savedRecipes) }
     }

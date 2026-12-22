@@ -42,6 +42,8 @@ targets:
         CFBundleDisplayName: Hannah's Calculator
         CFBundleIconName: AppIcon
         ITSAppUsesNonExemptEncryption: false
+        # Without this line iOS kills the app the moment the camera opens.
+        NSCameraUsageDescription: Take a picture of your weekly menu whiteboard so you can check off dinners.
         UIAppFonts:
           - Quicksand.ttf
           - PlayfairDisplay.ttf
@@ -78,17 +80,36 @@ targets:
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Bloom.app/Bloom"
         BUNDLE_LOADER: "$(TEST_HOST)"
 
+  # Drives the real app the way she does: tap, hold and drag, pick a picture.
+  BloomUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: UITests
+        excludes:
+          - "whiteboard.jpg"
+    dependencies:
+      - target: Bloom
+    settings:
+      base:
+        SWIFT_VERSION: "5.10"
+        GENERATE_INFOPLIST_FILE: true
+        TEST_TARGET_NAME: Bloom
+
 schemes:
   Bloom:
     build:
       targets:
         Bloom: all
         BloomAppTests: [test]
+        BloomUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
       targets:
         - BloomAppTests
+        - BloomUITests
     archive:
       config: Release

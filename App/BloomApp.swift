@@ -9,6 +9,7 @@ struct BloomApp: App {
     @State private var soundStore: SoundStore
     @State private var listsStore = ListsStore()
     @State private var kitchenStore = KitchenStore()
+    @State private var dinnerStore = DinnerStore()
     @State private var musicStore: MusicStore
     @State private var calcStore: CalcStore
     @State private var projectionStore = ProjectionStore()
@@ -49,6 +50,7 @@ struct BloomApp: App {
                 .environment(soundStore)
                 .environment(listsStore)
                 .environment(kitchenStore)
+                .environment(dinnerStore)
                 .environment(musicStore)
                 .environment(calcStore)
                 .environment(projectionStore)

@@ -43,6 +43,24 @@ final class BloomAppDelegate: NSObject, UIApplicationDelegate {
 }
 
 enum OrientationLock {
+    /// Turn the screen the other way and hold it there, for a phone whose own
+    /// rotation lock is on.
+    @MainActor static func turn() {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        apply(scene?.interfaceOrientation.isLandscape == true ? .portrait : .landscape)
+    }
+
+    /// Back to her own setting. After `turn()` the phone may have no reason to
+    /// rotate back by itself, so stand it up first or the app stays sideways.
+    @MainActor static func restore(_ pref: OrientationPref, turned: Bool) {
+        guard turned, pref == .auto else { return apply(pref) }
+        apply(.portrait)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(700))
+            if BloomAppDelegate.mask == .portrait { apply(.auto) }
+        }
+    }
+
     /// Narrow the allowed orientations and make the system re-ask NOW. Without
     /// the nudge below, a new lock only bites the next time she physically
     /// turns the phone — she'd tap "Portrait" in landscape and nothing moves.
@@ -55,8 +73,11 @@ enum OrientationLock {
             // orientations the view-controller chain currently advertises, so a
             // request sent before the invalidation is judged on stale values and
             // can be refused or instantly reverted.
-            windowScene.keyWindow?.rootViewController?
-                .setNeedsUpdateOfSupportedInterfaceOrientations()
+            var controller = windowScene.keyWindow?.rootViewController
+            while let c = controller {
+                c.setNeedsUpdateOfSupportedInterfaceOrientations()
+                controller = c.presentedViewController
+            }
             // Failures are legitimate — her phone's own rotation lock can refuse.
             windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: pref.mask))
         }

@@ -108,9 +108,11 @@ struct RecipeWriteDraft: Codable, Equatable {
     /// already saved once): Save then updates that recipe instead of adding a copy.
     var savedId: UUID?
     var sourceUrl: String?
+    var calories: Int?
+    var category: DishCategory?
 
     var isEmpty: Bool {
-        name.isEmpty && serves.isEmpty && time.isEmpty && notes.isEmpty
+        name.isEmpty && serves.isEmpty && time.isEmpty && notes.isEmpty && calories == nil
             && ingredients.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
             && steps.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
@@ -131,6 +133,7 @@ struct RecipeLinkDraft: Codable, Equatable {
     var didFetch = false
     /// The recipe this fetch was saved as, so a second tap on Save updates it.
     var savedId: UUID?
+    var calories: Int?
 }
 
 struct RecipeShareDraft: Codable, Equatable {

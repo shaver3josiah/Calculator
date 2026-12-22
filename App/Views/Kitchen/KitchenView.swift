@@ -4,11 +4,28 @@ struct KitchenView: View {
     @Environment(ThemeStore.self) private var theme
     @Environment(KitchenStore.self) private var store
     @Environment(SoundStore.self) private var sound
+    @Environment(DinnerStore.self) private var dinners
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Namespace private var pillSpace
 
     var body: some View {
+        ScrollViewReader { scroller in
+            panels
+                .onAppear { dinners.showToday() }
+                // No anchor: scroll only as far as it takes, and not at all when
+                // the day is already on screen.
+                .onChange(of: dinners.reveal) { _, target in
+                    if reduceMotion || !theme.motionEnabled {
+                        scroller.scrollTo(target.day)
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.3)) { scroller.scrollTo(target.day) }
+                    }
+                }
+        }
+    }
+
+    private var panels: some View {
         ScrollView {
             VStack(spacing: 16) {
                 kitchenTabs
@@ -19,6 +36,14 @@ struct KitchenView: View {
             }
             .padding(16)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if store.activeTab == .dinners && dinners.mode != .board {
+                DishTray().transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        // On the whole page, tray included: on a small phone two spread fingers
+        // rarely both land on the menu itself.
+        .simultaneousGesture(MagnifyGesture().onEnded { pinched($0.magnification) })
         .background {
             ZStack {
                 theme.color("bg")
@@ -28,9 +53,23 @@ struct KitchenView: View {
         }
     }
 
+    private func pinched(_ scale: CGFloat) {
+        guard store.activeTab == .dinners else { return }
+        let target: DinnerMode
+        switch dinners.mode {
+        case .week where scale < 0.8: target = .month
+        case .month where scale > 1.25: target = .week
+        default: return
+        }
+        sound.play("modeswitch")
+        withAnimation(theme.motionEnabled && !reduceMotion ? BloomMotion.glide : nil) { dinners.mode = target }
+    }
+
     @ViewBuilder
     private var activePanel: some View {
         switch store.activeTab {
+        case .dinners:
+            DinnerPanel()
         case .convert:
             ConvertPanel()
         case .recipe:
@@ -49,7 +88,9 @@ struct KitchenView: View {
     }
 
     private var kitchenTabs: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
+            tabButton("Dinners", tab: .dinners)
+                .discoverable("kitchen.tab.dinners", cornerRadius: theme.radius)
             tabButton("Convert", tab: .convert)
                 .discoverable("kitchen.tab.convert", cornerRadius: theme.radius)
             tabButton("Recipe", tab: .recipe)
@@ -77,6 +118,8 @@ struct KitchenView: View {
         } label: {
             Text(title)
                 .font(bloomBody(14, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
                 .background {

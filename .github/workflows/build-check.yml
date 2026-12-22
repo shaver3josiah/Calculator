@@ -23,6 +23,17 @@ jobs:
         run: bash scripts/fetch_fonts.sh
       - name: Generate Xcode project
         run: xcodegen generate
+      - name: Pick a simulator
+        id: sim
+        run: |
+          set -e
+          # The smallest iPhone still supported: if a screen fits here it fits hers.
+          runtime=$(xcrun simctl list runtimes available -j | python3 -c "import json,sys;print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if 'iOS' in r['name']][-1])")
+          udid=$(xcrun simctl create "Small iPhone" com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime")
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          echo "Using simulator $udid"
+          # A new simulator takes minutes to boot; let it do that during the build.
+          xcrun simctl boot "$udid"
       - name: Build app (no signing, compile gate)
         run: |
           set -o pipefail
@@ -54,16 +65,17 @@ jobs:
       # App-layer unit tests (BloomAppTests). BloomCore's pure logic runs on
       # Linux in test.yml; the stores in App/ import SwiftUI, so they need a
       # booted simulator and can only run here.
-      - name: Pick a simulator
-        id: sim
+      - name: Put a whiteboard photo in the simulator's library
         run: |
-          set -e
-          udid=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['isAvailable']))")
-          echo "udid=$udid" >> "$GITHUB_OUTPUT"
-          echo "Using simulator $udid"
-      - name: Run App unit tests
+          xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
+          xcrun simctl addmedia "${{ steps.sim.outputs.udid }}" UITests/whiteboard.jpg
+      - name: Run App unit and UI tests
         run: |
           set -o pipefail
+          mkdir -p /tmp/bloom-shots
+          xcrun simctl io "${{ steps.sim.outputs.udid }}" recordVideo --codec h264 --force /tmp/bloom-shots/run.mp4 &
+          recorder=$!
+          trap 'kill -INT $recorder; wait $recorder || true' EXIT
           xcodebuild test \
             -project Bloom.xcodeproj \
             -scheme Bloom \
@@ -71,6 +83,15 @@ jobs:
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+      # Nobody on this project has a Mac: these pictures are how the screens get
+      # looked at before a build reaches her phone.
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: /tmp/bloom-shots
+          if-no-files-found: ignore
       - name: Verify bundled sounds and fonts
         run: |
           set -e
