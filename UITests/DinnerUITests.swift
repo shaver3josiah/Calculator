@@ -7,7 +7,9 @@ final class DinnerUITests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         app.launch()
-        button("Kitchen").tap()
+        // Swiping up on Kitchen, from the calculator, opens this week.
+        button("Kitchen").swipeUp()
+        XCTAssertTrue(app.staticTexts["This week"].waitForExistence(timeout: 10))
     }
 
     private func button(_ text: String) -> XCUIElement {
@@ -23,13 +25,63 @@ final class DinnerUITests: XCTestCase {
 
     /// A drop only counts once the finger has settled over the target.
     private func drag(_ from: XCUIElement, to: XCUIElement) {
-        from.press(forDuration: 1.2, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1)
+        from.press(forDuration: 1.2, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 4)
     }
 
     private func shot(_ name: String) {
         Thread.sleep(forTimeInterval: 0.9)   // let the springs settle
         try? XCUIScreen.main.screenshot().pngRepresentation
             .write(to: URL(fileURLWithPath: "/tmp/bloom-shots/\(name).png"))
+    }
+
+    func testARecipeBringsItsTimeAndCalories() {
+        button("Recipe").tap()
+        for (field, text) in [("Recipe name", "Meatloaf"), ("45 min", "1 hr 10 min"), ("Calories", "540")] {
+            let box = app.textFields[field]
+            XCTAssertTrue(box.waitForExistence(timeout: 5), field)
+            box.tap()
+            box.typeText(text)
+        }
+        app.buttons["Done"].firstMatch.tap()
+        shot("12-recipe-form")
+        button("Save to My Recipes").tap()
+
+        button("Kitchen").swipeUp()
+        button("Find or type a dish").tap()
+        button("Show All").tap()
+        button("My recipes").tap()
+        shot("13-my-recipes-filter")
+        button("Meatloaf").tap()
+        button("nothing planned").tap()
+        let day = button(", Meatloaf")
+        XCTAssertEqual(day.value as? String, "1 hr 10 min, 540 cal")
+        shot("14-week-with-summary")
+    }
+
+    func testPinchFlipsWeekAndMonth() {
+        app.scrollViews.firstMatch.pinch(withScale: 0.4, velocity: -2)
+        XCTAssertTrue(app.staticTexts["This month"].waitForExistence(timeout: 5))
+        app.scrollViews.firstMatch.pinch(withScale: 2.5, velocity: 2)
+        XCTAssertTrue(app.staticTexts["This week"].waitForExistence(timeout: 5))
+    }
+
+    func testDarkModeAndLandscape() {
+        setDarkMode()
+        shot("15-dark-week")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        shot("16-dark-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(app.staticTexts["This week"].waitForExistence(timeout: 5))
+        setDarkMode()   // back to her usual palette for the other tests
+    }
+
+    private func setDarkMode() {
+        button("Theme and colors").tap()
+        let toggle = app.switches.firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        button("Done").tap()
+        XCTAssertTrue(app.staticTexts["This week"].waitForExistence(timeout: 5))
     }
 
     func testPlanningByDrag() {

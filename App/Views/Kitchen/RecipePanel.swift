@@ -56,11 +56,28 @@ struct RecipeWritePanel: View {
             HStack {
                 TextField("Serves 4", text: bind(\.serves), prompt: Text("Serves 4").foregroundStyle(theme.color("muted")))
                 TextField("45 min", text: bind(\.time), prompt: Text("45 min").foregroundStyle(theme.color("muted")))
+                TextField("Calories", text: caloriesText, prompt: Text("Calories").foregroundStyle(theme.color("muted")))
+                    .keyboardType(.numberPad)
             }
             .font(bloomBody(14))
             .foregroundStyle(theme.color("text"))
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 10).fill(theme.color("surface")))
+
+            HStack {
+                sectionHeader("Kind of dish")
+                Spacer()
+                Picker("Kind of dish", selection: Binding(
+                    get: { drafts.recipeWrite.category },
+                    set: { drafts.recipeWrite.category = $0 }
+                )) {
+                    Text("Automatic (\(DishBook.category(for: w.name).rawValue))").tag(DishCategory?.none)
+                    ForEach(DishCategory.allCases, id: \.self) { Text($0.rawValue).tag(DishCategory?.some($0)) }
+                }
+                .pickerStyle(.menu)
+                .tint(theme.color("accentInk"))
+            }
+            .frame(minHeight: 44)
 
             sectionHeader("Ingredients")
             ForEach(w.ingredients.indices, id: \.self) { idx in
@@ -207,6 +224,15 @@ struct RecipeWritePanel: View {
         )
     }
 
+    /// Text, not a number field: a number field only commits when it loses
+    /// focus, so tapping Save straight after typing would drop it.
+    private var caloriesText: Binding<String> {
+        Binding(
+            get: { drafts.recipeWrite.calories.map(String.init) ?? "" },
+            set: { drafts.recipeWrite.calories = Int($0.filter(\.isNumber).prefix(5)) }
+        )
+    }
+
     private func bindRow(_ keyPath: WritableKeyPath<RecipeWriteDraft, [String]>, idx: Int) -> Binding<String> {
         Binding(
             get: {
@@ -272,7 +298,9 @@ struct RecipeWritePanel: View {
             ingredients: w.ingredients.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
             steps: w.steps.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
             notes: w.notes,
-            sourceUrl: w.sourceUrl
+            sourceUrl: w.sourceUrl,
+            calories: w.calories,
+            category: w.category
         )
         if kitchen.contains(w.savedId), let id = w.savedId { recipe.id = id }
         let updated = kitchen.saveRecipe(recipe)

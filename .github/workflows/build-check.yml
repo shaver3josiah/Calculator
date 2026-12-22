@@ -58,7 +58,9 @@ jobs:
         id: sim
         run: |
           set -e
-          udid=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['isAvailable']))")
+          # The smallest iPhone still supported: if a screen fits here it fits hers.
+          runtime=$(xcrun simctl list runtimes available -j | python3 -c "import json,sys;print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if 'iOS' in r['name']][-1])")
+          udid=$(xcrun simctl create "Small iPhone" com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime")
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
           echo "Using simulator $udid"
       - name: Put a whiteboard photo in the simulator's library

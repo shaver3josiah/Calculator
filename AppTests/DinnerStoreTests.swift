@@ -76,6 +76,42 @@ final class DinnerStoreTests: XCTestCase {
         XCTAssertEqual(DinnerFormat.name(dish, []), "Meatloaf")
     }
 
+    func testSummaryAddsUpTheRecipesBehindADinner() {
+        let roast = SavedRecipe(name: "Roast", serves: "", time: "1 hr 15 min", ingredients: [], steps: [], notes: "", calories: 500)
+        let rice = SavedRecipe(name: "Rice", serves: "", time: "20 min", ingredients: [], steps: [], notes: "", calories: 200)
+        let plate = [roast, rice].map { PlannedDish(name: $0.name, recipeId: $0.id) }
+        XCTAssertEqual(DinnerFormat.summary(plate, [roast, rice]), ["1 hr 15 min", "700 cal"])
+        XCTAssertEqual(DinnerFormat.summary(plate + [PlannedDish(name: "Salad")], [roast, rice]), ["1 hr 15 min", "700+ cal"])
+        XCTAssertEqual(DinnerFormat.summary([PlannedDish(name: "Salad")], []), [])
+    }
+
+    func testFiltersUseHerOwnCategoryOverTheGuess() {
+        let store = freshStore()
+        let recipe = SavedRecipe(name: "Pie night", serves: "", time: "", ingredients: [], steps: [], notes: "", category: .mains)
+        XCTAssertEqual(store.tray(recipes: [recipe], filter: .mine).map(\.name), ["Pie night"])
+        XCTAssertTrue(store.tray(recipes: [recipe], filter: .kind(.mains)).contains { $0.name == "Pie night" })
+        XCTAssertFalse(store.tray(recipes: [recipe], filter: .kind(.desserts)).contains { $0.name == "Pie night" })
+    }
+
+    func testOnlyRoomyDaysWelcomeADraggedDish() {
+        let store = freshStore()
+        store.add(PlannedDish(name: "Tacos"), to: "2026-12-21")
+        XCTAssertFalse(store.canTake(on: "2026-12-21"), "nothing in hand")
+        store.lift(.dish(PlannedDish(name: "tacos")))
+        XCTAssertFalse(store.canTake(on: "2026-12-21"))
+        XCTAssertTrue(store.canTake(on: "2026-12-22"))
+        XCTAssertNotNil(store.takeDrop())
+        XCTAssertNil(store.dragging)
+    }
+
+    /// Recipes saved by the version on her phone today have neither new field.
+    func testOlderSavedRecipesStillOpen() throws {
+        let old = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Chili","serves":"4","time":"1 hr","ingredients":["beans"],"steps":[],"notes":"","savedAt":0}"#
+        let recipe = try JSONDecoder().decode(SavedRecipe.self, from: Data(old.utf8))
+        XCTAssertNil(recipe.calories)
+        XCTAssertEqual(recipe.kind, .mains)
+    }
+
     func testTrayOffersWhatSheTypesOnce() {
         let store = freshStore()
         XCTAssertEqual(store.tray(recipes: [], query: "Pierogies").map(\.name), ["Pierogies"])

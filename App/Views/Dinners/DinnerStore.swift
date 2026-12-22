@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import BloomCore
 
 enum DinnerMode: String, CaseIterable {
@@ -14,13 +13,23 @@ enum DinnerMode: String, CaseIterable {
     }
 }
 
-/// What travels under her finger while she drags.
-enum DinnerDrag: Codable, Transferable {
+/// What is under her finger while she drags.
+enum DinnerDrag: Equatable {
     case dish(PlannedDish)
     case dinner(day: String)
+}
 
-    static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: .json)
+enum DishFilter: Hashable {
+    case all, kind(DishCategory), mine
+
+    static let choices: [DishFilter] = [.all] + DishCategory.allCases.map(DishFilter.kind) + [.mine]
+
+    var label: String {
+        switch self {
+        case .all: return "All"
+        case .kind(let kind): return kind.rawValue
+        case .mine: return "My recipes"
+        }
     }
 }
 
@@ -46,6 +55,15 @@ final class DinnerStore {
     var anchor = Date()
     /// A dish she tapped in the tray; the next day she taps receives it.
     var picked: PlannedDish?
+
+    /// Held here rather than decoded from the drop, so a day can answer "yes" or
+    /// "full" the moment she is over it. Drags never leave the app.
+    private(set) var dragging: DinnerDrag?
+    private var lastOver: String?
+    /// The day KitchenView should bring on screen, with a counter so asking for
+    /// the same day twice still scrolls.
+    private(set) var reveal = Reveal()
+    struct Reveal: Equatable { var day = ""; var count = 0 }
 
     // Presentation lives here, not in the views: RootView rebuilds its whole
     // subtree when the phone turns, and turning the phone sideways is exactly
@@ -85,6 +103,57 @@ final class DinnerStore {
         guard today != lastSeenDay else { return }
         lastSeenDay = today
         anchor = Date()
+    }
+
+    func showToday() {
+        show(DinnerCalendar.key(Date()))
+    }
+
+    private func show(_ day: String) {
+        reveal = Reveal(day: day, count: reveal.count + 1)
+    }
+
+    /// Straight to tonight, from anywhere in the app.
+    func openThisWeek() {
+        mode = .week
+        anchor = Date()
+        showToday()
+    }
+
+    // MARK: Dragging
+
+    func lift(_ item: DinnerDrag) {
+        dragging = item
+        lastOver = nil
+        picked = nil
+    }
+
+    func canTake(on day: String) -> Bool {
+        switch dragging {
+        case .dish(let dish)?:
+            let dishes = plan.dishes(on: day)
+            return dishes.count < DinnerPlan.maxDishes && !dishes.contains { $0.isSameDish(as: dish) }
+        case .dinner?: return true
+        case nil: return false
+        }
+    }
+
+    /// Bring the next day along in the direction she's heading. Scrolling slides
+    /// that day under her finger, which asks for the one after it, so holding at
+    /// an edge walks through the whole week or month.
+    func dragged(over day: String) {
+        let cal = DinnerCalendar.current
+        let step = mode == .month ? 7 : 1
+        let up = lastOver.map { day < $0 } ?? false
+        lastOver = day
+        if let date = DinnerCalendar.date(day), let next = cal.date(byAdding: .day, value: up ? -step : step, to: date) {
+            show(DinnerCalendar.key(next))
+        }
+    }
+
+    func takeDrop() -> DinnerDrag? {
+        defer { dragging = nil; lastOver = nil }
+        return dragging
     }
 
     // MARK: Dinners
@@ -129,13 +198,22 @@ final class DinnerStore {
 
     /// Recent dishes, then her recipes, then starters. Each name once. Whatever
     /// she types comes first when it is something new.
-    func tray(recipes: [SavedRecipe], query: String = "") -> [PlannedDish] {
+    func tray(recipes: [SavedRecipe], query: String = "", filter: DishFilter = .all) -> [PlannedDish] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var seen = Set<String>()
         var out: [PlannedDish] = []
         var all = plan.recent(6).map { PlannedDish(name: DinnerFormat.name($0, recipes), recipeId: $0.recipeId) }
         all += recipes.sorted { $0.savedAt > $1.savedAt }.map { PlannedDish(name: $0.name, recipeId: $0.id) }
         all += DishBook.ideas.map { PlannedDish(name: $0) }
+        let byId = Dictionary(recipes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        all = all.filter { dish in
+            let recipe = dish.recipeId.flatMap { byId[$0] }
+            switch filter {
+            case .all: return true
+            case .mine: return recipe != nil
+            case .kind(let kind): return (recipe?.kind ?? DishBook.category(for: dish.name)) == kind
+            }
+        }
         for dish in all where q.isEmpty || dish.name.localizedCaseInsensitiveContains(q) {
             if seen.insert(dish.name.lowercased()).inserted { out.append(dish) }
         }
@@ -199,6 +277,22 @@ enum DinnerFormat {
         guard let a = days.first, let b = days.last else { return "" }
         return a.formatted(.dateTime.month(.abbreviated).day()) + " \u{2013} "
             + b.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    /// Prep time is the longest dish, since they cook side by side. Calories add
+    /// up; the "+" says some dish on the plate has none written down.
+    static func summary(_ dishes: [PlannedDish], _ recipes: [SavedRecipe]) -> [String] {
+        let linked = dishes.map { dish in recipes.first { $0.id == dish.recipeId } }
+        var out: [String] = []
+        if let longest = linked.compactMap({ $0.flatMap { DishBook.minutes($0.time) } }).max() {
+            let h = longest / 60, m = longest % 60
+            out.append([h > 0 ? "\(h) hr" : "", m > 0 ? "\(m) min" : ""].filter { !$0.isEmpty }.joined(separator: " "))
+        }
+        let known = linked.compactMap { $0?.calories }
+        if !known.isEmpty {
+            out.append("\(known.reduce(0, +))\(known.count < dishes.count ? "+" : "") cal")
+        }
+        return out
     }
 
     /// A linked dish follows its recipe when she renames it.

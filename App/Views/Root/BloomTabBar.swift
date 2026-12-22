@@ -4,6 +4,7 @@ struct BloomTabBar: View {
     @Environment(ThemeStore.self) private var themeStore
     @Binding var selection: BloomTab
     var onSelect: (BloomTab) -> Void
+    var onSwipeUp: (BloomTab) -> Void = { _ in }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -15,6 +16,11 @@ struct BloomTabBar: View {
                 ) {
                     if selection != tab { onSelect(tab) }
                 }
+                .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { drag in
+                    if drag.translation.height < -30, abs(drag.translation.width) < -drag.translation.height {
+                        onSwipeUp(tab)
+                    }
+                })
             }
         }
         .padding(.top, 10)

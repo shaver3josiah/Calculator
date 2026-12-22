@@ -530,6 +530,7 @@ struct RecipeLinkPanel: View {
         draft.name = recipe.name
         draft.serves = recipe.serves
         draft.time = recipe.time
+        draft.calories = recipe.calories
         draft.ingredients = recipe.ingredients
         draft.steps = recipe.steps
         draft.sourceUrl = RecipeParse.cleanUrl(draft.url)
@@ -550,7 +551,8 @@ struct RecipeLinkPanel: View {
             ingredients: d.ingredients.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
             steps: d.steps.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
             notes: d.notes,
-            sourceUrl: d.sourceUrl.isEmpty ? nil : d.sourceUrl
+            sourceUrl: d.sourceUrl.isEmpty ? nil : d.sourceUrl,
+            calories: d.calories
         )
         // A second tap on Save updates the copy the first tap made.
         if kitchen.contains(d.savedId), let id = d.savedId { recipe.id = id }

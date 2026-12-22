@@ -182,13 +182,17 @@ public enum RecipeParse {
         public var time: String
         public var ingredients: [String]
         public var steps: [String]
+        /// Per serving, when the page publishes it.
+        public var calories: Int?
 
-        public init(name: String, serves: String, time: String, ingredients: [String], steps: [String]) {
+        public init(name: String, serves: String, time: String, ingredients: [String], steps: [String],
+                    calories: Int? = nil) {
             self.name = name
             self.serves = serves
             self.time = time
             self.ingredients = ingredients
             self.steps = steps
+            self.calories = calories
         }
     }
 
@@ -219,8 +223,19 @@ public enum RecipeParse {
             serves: scalarText(dict["recipeYield"]),
             time: humanDuration(dict["totalTime"]) ?? humanDuration(dict["cookTime"]) ?? "",
             ingredients: ingredients,
-            steps: instructionSteps(dict["recipeInstructions"])
+            steps: instructionSteps(dict["recipeInstructions"]),
+            calories: calories(dict["nutrition"])
         )
+    }
+
+    /// Sites write "540 calories", "540 kcal", "1,040 kcal" or a bare 540.
+    static func calories(_ nutrition: Any?) -> Int? {
+        let raw = (nutrition as? [String: Any])?["calories"]
+        if let n = raw as? NSNumber { return n.intValue > 0 && n.intValue < 100_000 ? n.intValue : nil }
+        guard let text = raw as? String else { return nil }
+        let digits = text.replacingOccurrences(of: ",", with: "")
+            .drop { !$0.isNumber }.prefix { $0.isASCII && $0.isNumber }
+        return Int(digits).flatMap { $0 > 0 && $0 < 100_000 ? $0 : nil }
     }
 
     /// The Recipe node hides in a different place on every site: bare at the top,

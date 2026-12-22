@@ -8,6 +8,8 @@ struct RootView: View {
     @Environment(SoundStore.self) private var soundStore
     @Environment(MusicStore.self) private var musicStore
     @Environment(ProjectionStore.self) private var projectionStore
+    @Environment(KitchenStore.self) private var kitchenStore
+    @Environment(DinnerStore.self) private var dinnerStore
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var vSize
@@ -175,7 +177,7 @@ struct RootView: View {
                     .keyboardDoneBar()
                     .id(selectedTab)
                     .transition(contentTransition)
-                BloomTabBar(selection: $selectedTab, onSelect: switchTab)
+                BloomTabBar(selection: $selectedTab, onSelect: switchTab, onSwipeUp: swipedUp)
             }
             .frame(maxWidth: 700)
             .frame(maxWidth: .infinity)
@@ -232,19 +234,19 @@ struct RootView: View {
 
     private var headerButtons: some View {
         HStack(spacing: 10) {
-            iconButton(system: "speaker.wave.2") {
+            iconButton(system: "speaker.wave.2", label: "Sounds") {
                 soundStore.isStudioPresented = true
             }
-            iconButton(system: "clock") {
+            iconButton(system: "clock", label: "History") {
                 historyStore.isPresented = true
             }
-            iconButton(system: "pencil") {
+            iconButton(system: "pencil", label: "Theme and colors") {
                 showThemeEditor = true
             }
         }
     }
 
-    private func iconButton(system: String, action: @escaping () -> Void) -> some View {
+    private func iconButton(system: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: system)
                 .font(.system(size: 15, weight: .medium))
@@ -254,6 +256,7 @@ struct RootView: View {
                 .clipShape(Circle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
         .discoverable("root.\(system)", cornerRadius: 999)
     }
 
@@ -324,6 +327,15 @@ struct RootView: View {
         } else {
             soundStore.play("modeswitch")
         }
+    }
+
+    /// Swiping up on Kitchen goes straight to this week's dinners, whatever
+    /// Kitchen page she left open. The other tabs have nothing to pull up.
+    private func swipedUp(_ tab: BloomTab) {
+        guard tab == .kitchen else { return }
+        kitchenStore.activeTab = .dinners
+        dinnerStore.openThisWeek()
+        if selectedTab != .kitchen { switchTab(.kitchen) }
     }
 
     private func tabOrder(_ tab: BloomTab) -> Int {

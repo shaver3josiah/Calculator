@@ -13,6 +13,12 @@ struct SavedRecipe: Codable, Equatable, Identifiable {
     /// The page a link recipe came from. Optional: recipes saved before this
     /// field existed decode without it (their link, if any, is in `notes`).
     var sourceUrl: String?
+    /// Per serving. Optional like sourceUrl: older recipes decode without it.
+    var calories: Int?
+    /// Only set when she overrules the guess made from the name.
+    var category: DishCategory?
+
+    var kind: DishCategory { category ?? DishBook.category(for: name) }
 }
 
 enum KitchenTab: String, CaseIterable {

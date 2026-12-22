@@ -162,6 +162,7 @@ enum SavedRecipeFormat {
         }
         let time = r.time.trimmingCharacters(in: .whitespaces)
         if !time.isEmpty { bits.append(time) }
+        if let calories = r.calories { bits.append("\(calories) cal") }
         bits.append("\(r.ingredients.count) ingredient\(r.ingredients.count == 1 ? "" : "s")")
         bits.append(r.savedAt.formatted(.dateTime.month(.abbreviated).day()))
         return bits.joined(separator: " \u{00B7} ")
@@ -350,7 +351,9 @@ struct SavedRecipeDetail: View {
             steps: recipe.steps.isEmpty ? [""] : recipe.steps,
             notes: recipe.notes,
             savedId: recipe.id,
-            sourceUrl: recipe.sourceUrl
+            sourceUrl: recipe.sourceUrl,
+            calories: recipe.calories,
+            category: recipe.category
         )
         drafts.picks.recipeMode = "write"
         kitchen.activeTab = .recipe

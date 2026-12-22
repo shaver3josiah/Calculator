@@ -79,3 +79,36 @@ final class DinnerPlanTests: XCTestCase {
         XCTAssertEqual(box.y, 1)
     }
 }
+
+final class DishBookTests: XCTestCase {
+    func testMinutesReadsHowPeopleWriteTime() {
+        let cases: [(String, Int?)] = [
+            ("45 min", 45), ("1 hr 15 min", 75), ("1 1/2 hours", 90), ("1½ hr", 90), ("1/2 hour", 30),
+            ("45-60 min", 60), ("90", 90), ("1h15", 75), ("2 hours", 120), ("", nil), ("a while", nil)
+        ]
+        for (text, expected) in cases { XCTAssertEqual(DishBook.minutes(text), expected, text) }
+    }
+
+    func testCategoryGuesses() {
+        let cases: [(String, DishCategory)] = [
+            ("Chicken and rice", .mains), ("Rice", .sides), ("Rice pudding", .desserts), ("Chicken pot pie", .mains),
+            ("Apple pie", .desserts), ("Caesar salad", .salads), ("Iced tea", .drinks), ("Steak", .mains),
+            ("Teriyaki bowls", .mains), ("Blueberry pancakes", .mains), ("Garlic bread", .sides)
+        ]
+        for (name, expected) in cases { XCTAssertEqual(DishBook.category(for: name), expected, name) }
+    }
+
+    func testEveryCategoryHasAStarter() {
+        for kind in DishCategory.allCases {
+            XCTAssertTrue(DishBook.ideas.contains { DishBook.category(for: $0) == kind }, kind.rawValue)
+        }
+    }
+
+    func testCaloriesFromARecipePage() {
+        XCTAssertEqual(RecipeParse.calories(["calories": "540 kcal"]), 540)
+        XCTAssertEqual(RecipeParse.calories(["calories": "1,040 calories"]), 1040)
+        XCTAssertEqual(RecipeParse.calories(["calories": 320]), 320)
+        XCTAssertNil(RecipeParse.calories(["calories": "unknown"]))
+        XCTAssertNil(RecipeParse.calories(nil))
+    }
+}

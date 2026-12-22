@@ -10,6 +10,22 @@ struct KitchenView: View {
     @Namespace private var pillSpace
 
     var body: some View {
+        ScrollViewReader { scroller in
+            panels
+                .onAppear { dinners.showToday() }
+                // No anchor: scroll only as far as it takes, and not at all when
+                // the day is already on screen.
+                .onChange(of: dinners.reveal) { _, target in
+                    if reduceMotion || !theme.motionEnabled {
+                        scroller.scrollTo(target.day)
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.3)) { scroller.scrollTo(target.day) }
+                    }
+                }
+        }
+    }
+
+    private var panels: some View {
         ScrollView {
             VStack(spacing: 16) {
                 kitchenTabs

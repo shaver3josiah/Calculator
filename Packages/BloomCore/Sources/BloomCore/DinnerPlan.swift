@@ -109,12 +109,17 @@ public enum DinnerCalendar {
     }
 }
 
+public enum DishCategory: String, CaseIterable, Codable, Sendable {
+    case mains = "Mains", sides = "Sides", salads = "Salads", desserts = "Desserts", drinks = "Drinks"
+}
+
 public enum DishBook {
     /// Starters, so the tray is never empty before she has saved a recipe.
     public static let ideas = [
         "Tacos", "Spaghetti", "Pizza", "Roast chicken", "Burgers", "Chili", "Salmon",
         "Stir fry", "Soup", "Mac and cheese", "Salad", "Rice", "Green beans",
-        "Garlic bread", "Mashed potatoes", "Breakfast for dinner", "Leftovers", "Eating out"
+        "Garlic bread", "Mashed potatoes", "Breakfast for dinner", "Leftovers", "Eating out",
+        "Caesar salad", "Coleslaw", "Brownies", "Apple pie", "Ice cream", "Lemonade", "Iced tea"
     ]
 
     // Order matters: the first hit wins, so the dish ("taco") outranks what is
@@ -139,9 +144,53 @@ public enum DishBook {
     /// A little picture for any dish name, so she never has to pick one.
     /// Keys match from the start of a word: "tea" must not find "steak".
     public static func icon(for name: String) -> String {
-        let words = name.lowercased().split { !$0.isLetter }.joined(separator: " ")
-        let hay = " " + words + " "
+        let hay = words(name)
         return icons.first { hay.contains(" " + $0.0) }?.1 ?? "🍽️"
+    }
+
+    private static func words(_ name: String) -> String {
+        " " + name.lowercased().split { !$0.isLetter }.joined(separator: " ") + " "
+    }
+
+    // Checked top to bottom. A named main ("chicken and rice") beats its sides.
+    private static let kinds: [(DishCategory, [String])] = [
+        (.mains, ["pot pie", "shepherd", "pancake", "crab cake", "tea sandwich"]),
+        (.desserts, ["cake", "cheesecake", "cupcake", "cookie", "brownie", "pie", "ice cream", "pudding",
+                     "cobbler", "fudge", "sundae", "donut", "cinnamon roll"]),
+        (.drinks, ["lemonade", "tea ", "coffee", "smoothie", "cocoa", "hot chocolate", "punch", "milkshake", "cider"]),
+        (.salads, ["salad", "coleslaw", "slaw"]),
+        (.mains, ["chicken", "beef", "steak", "pork", "ham", "turkey", "salmon", "fish", "tuna", "shrimp", "sausage",
+                  "meat", "taco", "burrito", "chili", "soup", "stew", "casserole", "fried rice", "loaded potato"]),
+        (.sides, ["rice", "bean", "green bean", "potato", "sweet potato", "mashed", "fries", "bread", "garlic bread",
+                  "cornbread", "roll", "biscuit", "corn ", "broccoli", "carrot", "peas", "asparagus", "applesauce"])
+    ]
+
+    /// A good guess from the name. She can overrule it on any saved recipe.
+    public static func category(for name: String) -> DishCategory {
+        let hay = words(name)
+        return kinds.first { $0.1.contains { hay.contains(" " + $0) } }?.0 ?? .mains
+    }
+
+    /// Reads the time she typed: "45 min", "1 hr 15 min", "1 1/2 hours", "90".
+    /// A range counts as its longer end. Nil when there is no number in it.
+    public static func minutes(_ text: String) -> Int? {
+        var s = text.lowercased()
+        for (a, b) in [(" 1/2", ".5"), (" ½", ".5"), ("1/2", "0.5"), ("½", ".5")] {
+            s = s.replacingOccurrences(of: a, with: b)
+        }
+        var total = 0.0, waiting: Double?, found = false
+        var number = ""
+        func close() { if let n = Double(number) { waiting = n; found = true }; number = "" }
+        for ch in s + " " {
+            if ch.isASCII, ch.isNumber || ch == "." { number.append(ch); continue }
+            close()
+            if let n = waiting, ch.isLetter {
+                total += ch == "h" ? n * 60 : ch == "d" ? n * 1440 : n
+                waiting = nil
+            }
+        }
+        total += waiting ?? 0
+        return found && total > 0 && total < 100_000 ? Int(total.rounded()) : nil
     }
 }
 
