@@ -47,7 +47,10 @@ struct BoardPanel: View {
                     if let image = BoardFiles.load(board.id, maxPixel: 1200) {
                         Color.clear
                             .aspectRatio(image.size, contentMode: .fit)
-                            .overlay { BoardCanvas(image: image, boxes: board.boxes, tonight: BoardFormat.tonight(board)).allowsHitTesting(false) }
+                            .overlay { BoardCanvas(image: image, boxes: board.boxes, tonight: BoardFormat.tonight(board))
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)   // the button already says it all
+                            }
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(alignment: .topTrailing) {
                                 Image(systemName: "arrow.up.left.and.arrow.down.right")

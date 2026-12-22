@@ -24,6 +24,13 @@ final class DinnerUITests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -110)))
     }
 
+    /// A dish in the tray, by its exact name: planned days contain it too.
+    private func dish(_ name: String) -> XCUIElement {
+        let match = app.buttons[name].firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 10), "no dish called \(name)")
+        return match
+    }
+
     override func tearDown() {
         if (testRun?.failureCount ?? 0) > 0 { shot("failed-" + name.filter(\.isLetter)) }
         super.tearDown()
@@ -47,8 +54,8 @@ final class DinnerUITests: XCTestCase {
             XCTAssertTrue(box.waitForExistence(timeout: 5), field)
             box.tap()
             box.typeText(text)
+            app.buttons["Done"].firstMatch.tap()   // the next box may sit under the keyboard
         }
-        app.buttons["Done"].firstMatch.tap()
         shot("12-recipe-form")
         button("Save to My Recipes").tap()
 
@@ -57,7 +64,7 @@ final class DinnerUITests: XCTestCase {
         button("Show All").tap()
         button("My recipes").tap()
         shot("13-my-recipes-filter")
-        button("Meatloaf").tap()
+        dish("Meatloaf").tap()
         button("nothing planned").tap()
         let day = button(", Meatloaf")
         XCTAssertEqual(day.value as? String, "1 hr 10 min, 540 cal")
@@ -92,9 +99,9 @@ final class DinnerUITests: XCTestCase {
 
     func testPlanningByDrag() {
         // Hold a dish and drag it onto an open day.
-        button("Tacos").tap()
+        dish("Tacos").tap()
         button("nothing planned").tap()
-        drag(button("Spaghetti"), to: button("nothing planned"))
+        drag(dish("Spaghetti"), to: button("nothing planned"))
         XCTAssertTrue(button(", Spaghetti").exists)
 
         // Drag one dinner onto the other: they trade places, neither is lost.
@@ -109,7 +116,7 @@ final class DinnerUITests: XCTestCase {
         shot("1-week-empty")
 
         // Tap a dish, tap a day.
-        button("Tacos").tap()
+        dish("Tacos").tap()
         shot("2-dish-in-hand")
         button("nothing planned").tap()
         XCTAssertTrue(button(", Tacos").exists)
@@ -182,7 +189,7 @@ final class DinnerUITests: XCTestCase {
         // Tapping the dinner is enough: "Tacos", not the little box.
         picture.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.34)).tap()
         XCTAssertTrue(app.staticTexts["1 of 7 done"].waitForExistence(timeout: 3))
-        XCTAssertEqual(app.buttons["Checkbox, Monday"].value as? String, "checked")
+        XCTAssertEqual(app.buttons["Checkbox, Monday"].firstMatch.value as? String, "checked")
         shot("8-checked-off")
 
         // A tap on empty board hides everything but the X, and never adds a box.
