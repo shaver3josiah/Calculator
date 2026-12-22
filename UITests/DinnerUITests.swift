@@ -81,7 +81,7 @@ final class DinnerUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
-        let picture = app.images["Whiteboard picture"]
+        let picture = app.images["Whiteboard picture"].firstMatch
         XCTAssertTrue(picture.waitForExistence(timeout: 15), app.debugDescription)
         for y in [0.3, 0.5, 0.7] {
             picture.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: y)).tap()

@@ -69,6 +69,9 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p /tmp/bloom-shots
+          xcrun simctl io "${{ steps.sim.outputs.udid }}" recordVideo --codec h264 --force /tmp/bloom-shots/run.mp4 &
+          recorder=$!
+          trap 'kill -INT $recorder; wait $recorder || true' EXIT
           xcodebuild test \
             -project Bloom.xcodeproj \
             -scheme Bloom \
