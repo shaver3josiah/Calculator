@@ -5,18 +5,17 @@ struct RecipePanel: View {
     @Environment(ThemeStore.self) private var theme
     @Environment(DraftStore.self) private var drafts
 
+    private static let modes = [(tag: "write", label: "Write"), (tag: "link", label: "From a link"), (tag: "share", label: "Share")]
+
     var body: some View {
-        @Bindable var d = drafts
         VStack(spacing: 14) {
             MyRecipesButton()
 
-            Picker("Mode", selection: $d.picks.recipeMode) {
-                Text("Write").tag("write")
-                Text("From a link").tag("link")
-                Text("Share").tag("share")
-            }
-            .pickerStyle(.segmented)
-            .tint(theme.color("primaryStrong"))
+            KTabBar(items: Self.modes.map { $0.label }, selection: Binding(
+                get: { Self.modes.first { $0.tag == drafts.picks.recipeMode }?.label ?? "Write" },
+                set: { label in drafts.picks.recipeMode = Self.modes.first { $0.label == label }?.tag ?? "write" }
+            ))
+            .fixedSize()
 
             switch drafts.picks.recipeMode {
             case "link":
@@ -27,6 +26,18 @@ struct RecipePanel: View {
                 RecipeWritePanel()
             }
         }
+    }
+}
+
+/// One look for every box on the form: tinted, so she can see where to tap.
+private struct FormBox: ViewModifier {
+    @Environment(ThemeStore.self) private var theme
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, 12)
+            .padding(.trailing, 6)
+            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.color("surfaceSoft")))
     }
 }
 
@@ -50,12 +61,13 @@ struct RecipeWritePanel: View {
                 .font(bloomBody(15))
                 .foregroundStyle(theme.color("text"))
                 .inputAccessories(bind(\.name))
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 10).fill(theme.color("surface")))
+                .modifier(FormBox())
 
-            HStack {
+            HStack(spacing: 8) {
                 TextField("Serves 4", text: bind(\.serves), prompt: Text("Serves 4").foregroundStyle(theme.color("muted")))
+                    .modifier(FormBox())
                 TextField("45 min", text: bind(\.time), prompt: Text("45 min").foregroundStyle(theme.color("muted")))
+                    .modifier(FormBox())
                 HStack(spacing: 4) {
                     TextField("Calories", text: caloriesText, prompt: Text(w.calories == nil ? "Calories" : "0").foregroundStyle(theme.color("muted")))
                         .keyboardType(.numberPad)
@@ -65,11 +77,11 @@ struct RecipeWritePanel: View {
                         Spacer(minLength: 0)
                     }
                 }
+                .modifier(FormBox())
             }
             .font(bloomBody(14))
+            .minimumScaleFactor(0.8)
             .foregroundStyle(theme.color("text"))
-            .padding(10)
-            .background(RoundedRectangle(cornerRadius: 10).fill(theme.color("surface")))
 
             HStack {
                 sectionHeader("Kind of dish")
@@ -89,7 +101,7 @@ struct RecipeWritePanel: View {
                         Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
                     }
                     .font(bloomBody(14, weight: .semibold))
-                    .foregroundStyle(theme.color("accentInk"))
+                    .foregroundStyle(theme.color("deep"))
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
@@ -118,8 +130,8 @@ struct RecipeWritePanel: View {
                 .foregroundStyle(theme.color("text"))
                 .lineLimit(3...6)
                 .inputAccessories(bind(\.notes), alignment: .top)
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 10).fill(theme.color("surface")))
+                .padding(.vertical, 8)
+                .modifier(FormBox())
 
             previewCard
 
@@ -128,7 +140,7 @@ struct RecipeWritePanel: View {
                     addToList()
                 }
                 .font(bloomBody(13, weight: .semibold))
-                .foregroundStyle(theme.color("primaryStrong"))
+                .foregroundStyle(theme.color("deep"))
                 Spacer()
                 Button {
                     saveRecipe()
@@ -220,15 +232,14 @@ struct RecipeWritePanel: View {
             .buttonStyle(TactilePressStyle(cornerRadius: 22))
             .accessibilityLabel(deleteLabel)
         }
-        .padding(.leading, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(theme.color("surface")))
+        .modifier(FormBox())
     }
 
     private func addRow(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(bloomBody(13, weight: .medium))
-                .foregroundStyle(theme.color("accentInk"))
+                .foregroundStyle(theme.color("deep"))
                 .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
@@ -302,7 +313,7 @@ struct RecipeWritePanel: View {
             .font(bloomBody(13, weight: .semibold))
             .frame(minHeight: 44)
         }
-        .foregroundStyle(theme.color("primaryStrong"))
+        .foregroundStyle(theme.color("deep"))
         .padding(.horizontal, 12)
         .background(RoundedRectangle(cornerRadius: 10).fill(theme.color("surfaceSoft")))
     }

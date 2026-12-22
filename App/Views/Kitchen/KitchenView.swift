@@ -36,6 +36,7 @@ struct KitchenView: View {
             }
             .padding(16)
         }
+        .softEdges(.top)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if store.activeTab == .dinners && dinners.mode != .board {
                 DishTray().transition(.move(edge: .bottom).combined(with: .opacity))
@@ -47,7 +48,9 @@ struct KitchenView: View {
         .background {
             ZStack {
                 theme.color("bg")
-                KitchenBackdrop()
+                // These two fill the page, so the doodles could only peek out
+                // from behind buttons.
+                if store.activeTab != .dinners && store.activeTab != .recipe { KitchenBackdrop() }
             }
             .ignoresSafeArea()
         }

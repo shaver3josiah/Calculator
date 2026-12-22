@@ -55,6 +55,7 @@ private struct BloomTabButton: View {
             VStack(spacing: 3) {
                 Image(systemName: tab.symbol)
                     .font(.system(size: 18, weight: isActive ? .semibold : .regular))
+                    .frame(height: 22)
                 if showLabel {
                     Text(tab.label)
                         .font(bloomBody(9.5, weight: isActive ? .semibold : .regular))

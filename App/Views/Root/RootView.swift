@@ -85,6 +85,9 @@ struct RootView: View {
         .modifier(DinnerPresentations())
     }
 
+    /// Dinners has its own X and a return key, and the bar would float over her days.
+    private var showsDoneBar: Bool { !(selectedTab == .kitchen && kitchenStore.activeTab == .dinners) }
+
     private func explainLockIfBlocking(_ device: UIDeviceOrientation) {
         // An open whiteboard turns freely, whatever the pin says.
         guard !toldAboutLock, dinnerStore.openBoard == nil else { return }
@@ -129,7 +132,7 @@ struct RootView: View {
                     // Portrait has this at line ~150. Without it landscape has no
                     // Done key: the decimal pad has no return key, and in landscape
                     // the pad covers the field, so a tap-outside is a guess.
-                    .keyboardDoneBar()
+                    .keyboardDoneBar(showsDoneBar)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // The rail carries the header buttons too — portrait's top bar
                 // doesn't exist here, and the theme editor is the only door to
@@ -182,7 +185,7 @@ struct RootView: View {
             VStack(spacing: 0) {
                 header
                 content
-                    .keyboardDoneBar()
+                    .keyboardDoneBar(showsDoneBar)
                     .id(selectedTab)
                     .transition(contentTransition)
                 // On a small phone the tabs riding up over the keyboard would

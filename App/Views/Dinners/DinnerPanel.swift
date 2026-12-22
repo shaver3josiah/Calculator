@@ -73,7 +73,7 @@ struct DinnerPanel: View {
                         .foregroundStyle(theme.color("muted"))
                 } else {
                     Text("Back to today")
-                        .foregroundStyle(theme.color("accentInk"))
+                        .foregroundStyle(theme.color("deep"))
                 }
             }
             .font(bloomBody(12, weight: .semibold))
@@ -253,23 +253,32 @@ private struct WeekMenu: View {
                 Text(date.formatted(.dateTime.day()))
                     .font(bloomNumber(19, weight: .semibold))
             }
-            .foregroundStyle(isToday ? .white : theme.color("deep"))
+            .foregroundStyle(isToday ? .white : theme.color(isPast ? "muted" : "deep"))
             .frame(width: 42, height: 42)
             .background(RoundedRectangle(cornerRadius: 13, style: .continuous)
                 .fill(isToday ? theme.color("primaryStrong") : .clear))
 
             if dishes.isEmpty {
-                Text(dinners.picked == nil ? "Nothing yet" : "Put it here")
-                    .font(bloomBody(14, weight: dinners.picked == nil ? .regular : .semibold))
-                    .foregroundStyle(dinners.picked == nil ? theme.color("muted") : theme.color("accentInk"))
+                let waiting = dinners.picked != nil
+                if isPast && !waiting {
+                    Text("\u{2013}").frame(width: 20).foregroundStyle(theme.color("muted"))
+                } else {
+                    HStack(spacing: 8) {
+                        Image(systemName: "plus").font(.system(size: 11, weight: .bold)).frame(width: 20)
+                        Text(waiting ? "Put it here" : "Add dinner")
+                            .font(bloomBody(14, weight: waiting ? .semibold : .regular))
+                    }
+                    .foregroundStyle(theme.color(waiting ? "deep" : "muted"))
+                }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(dishes) { dish in
                         HStack(spacing: 8) {
-                            Text(DishBook.icon(for: dish.name)).font(.system(size: 16))
+                            Text(DishBook.icon(for: dish.name)).font(.system(size: 16)).frame(width: 20)
+                                .opacity(isPast ? 0.6 : 1)
                             Text(DinnerFormat.name(dish, kitchen.savedRecipes))
                                 .font(bloomBody(15, weight: .semibold))
-                                .foregroundStyle(theme.color("text"))
+                                .foregroundStyle(theme.color(isPast ? "muted" : "text"))
                                 .lineLimit(1)
                         }
                         .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
@@ -285,7 +294,6 @@ private struct WeekMenu: View {
             .lineLimit(1)
             .fixedSize()
         }
-        .opacity(isPast ? 0.55 : 1)
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
@@ -320,10 +328,11 @@ private struct MonthMenu: View {
         let day = DinnerCalendar.key(date)
         let dishes = dinners.plan.dishes(on: day)
         let isToday = DinnerCalendar.current.isDateInToday(date)
-        return VStack(spacing: 3) {
+        let isPast = !isToday && date < Date()
+        return VStack(spacing: 2) {
             Text(date.formatted(.dateTime.day()))
                 .font(bloomNumber(14, weight: .semibold))
-                .foregroundStyle(isToday ? .white : theme.color("deep"))
+                .foregroundStyle(isToday ? .white : theme.color(isPast ? "muted" : "deep"))
                 .frame(width: 24, height: 24)
                 .background(Circle().fill(isToday ? theme.color("primaryStrong") : .clear))
             Text(dishes.map { DishBook.icon(for: $0.name) }.joined())
@@ -332,7 +341,7 @@ private struct MonthMenu: View {
                 .minimumScaleFactor(0.6)
                 .frame(height: 16)
         }
-        .frame(maxWidth: .infinity, minHeight: 52)
+        .frame(maxWidth: .infinity, minHeight: 48)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .fill(dishes.isEmpty ? .clear : theme.color("surface2")))
         .modifier(DaySlot(day: day))
@@ -378,7 +387,7 @@ struct DishFinder: View {
                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
                 }
                 .font(bloomBody(13, weight: .semibold))
-                .foregroundStyle(theme.color("accentInk"))
+                .foregroundStyle(theme.color("deep"))
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
@@ -422,6 +431,7 @@ struct DishPills: View {
             }
             .padding(.horizontal, 16)
         }
+        .softEdges(.horizontal)
         // Browsing the results shouldn't take the keyboard away.
         .scrollDismissesKeyboard(.never)
     }
@@ -459,11 +469,12 @@ struct DishTray: View {
         Group {
             if isOpen { openTray } else { foldedTray }
         }
-        .background(theme.color("surface"))
-        .overlay(alignment: .top) {
-            Rectangle().fill(theme.color("line")).frame(height: 1)
-        }
         .clipped()
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous)
+                .fill(theme.color("surface"))
+                .shadow(color: theme.color("shadow"), radius: 12, y: -3)
+        }
     }
 
     private var foldedTray: some View {
@@ -473,7 +484,7 @@ struct DishTray: View {
                 Image(systemName: "chevron.up").font(.system(size: 11, weight: .bold))
             }
             .font(bloomBody(13, weight: .semibold))
-            .foregroundStyle(theme.color("accentInk"))
+            .foregroundStyle(theme.color("deep"))
             .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -495,7 +506,7 @@ struct DishTray: View {
                 } else {
                     Text(hint)
                         .font(bloomBody(13, weight: .semibold))
-                        .foregroundStyle(dinners.picked == nil ? theme.color("muted") : theme.color("accentInk"))
+                        .foregroundStyle(theme.color(dinners.picked == nil ? "muted" : "deep"))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .contentTransition(.opacity)
@@ -595,6 +606,7 @@ struct DaySheet: View {
     @State private var query = ""
     @State private var filter = DishFilter.all
     @State private var height = PresentationDetent.medium
+    @State private var typing = false
 
     private var dishes: [PlannedDish] { dinners.plan.dishes(on: day) }
 
@@ -614,7 +626,8 @@ struct DaySheet: View {
                             .font(bloomBody(14))
                             .foregroundStyle(theme.color("muted"))
                     }
-                    if !dishes.isEmpty { moveAndClear }
+                    // Out of the way while she types, never half under the keyboard.
+                    if !dishes.isEmpty && !typing { moveAndClear }
                 }
                 .padding(16)
             }
@@ -626,6 +639,11 @@ struct DaySheet: View {
                 SavedRecipeDetail(recipeId: id, closeBook: { dismiss() })
             }
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(DinnerFormat.day(day))
+                        .font(bloomNumber(18, weight: .semibold))
+                        .foregroundStyle(theme.color("deep"))
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
@@ -645,7 +663,7 @@ struct DaySheet: View {
                             .foregroundStyle(theme.color("text"))
                         Text((DinnerFormat.summary([dish], kitchen.savedRecipes) + ["Open recipe"]).joined(separator: " \u{00B7} "))
                             .font(bloomBody(12))
-                            .foregroundStyle(theme.color("accentInk"))
+                            .foregroundStyle(theme.color("deep"))
                     }
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     .contentShape(Rectangle())
@@ -676,7 +694,10 @@ struct DaySheet: View {
     private var adder: some View {
         VStack(alignment: .leading, spacing: 10) {
             // Half a small phone minus a keyboard is nothing, so typing gets it all.
-            DishFinder(query: $query, filter: $filter, onTyping: { if $0 { height = .large } }) {
+            DishFinder(query: $query, filter: $filter, onTyping: { now in
+                typing = now
+                if now { height = .large }
+            }) {
                 let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !typed.isEmpty { add(options.first { $0.name.lowercased() == typed.lowercased() } ?? PlannedDish(name: typed)) }
             }

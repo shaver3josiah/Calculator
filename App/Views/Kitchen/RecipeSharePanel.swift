@@ -23,7 +23,7 @@ struct RecipeSharePanel: View {
                 .autocorrectionDisabled()
                 .inputAccessories($d.recipeShare.rawUrl)
                 .padding(10)
-                .background(RoundedRectangle(cornerRadius: 10).fill(theme.color("surface")))
+                .background(RoundedRectangle(cornerRadius: 10).fill(theme.color("surfaceSoft")))
 
             HStack {
                 TextField("Name this QR (e.g. Blueberry_Muffins)", text: $d.recipeShare.alias, prompt: Text("Name this QR (e.g. Blueberry_Muffins)").foregroundStyle(theme.color("muted")))

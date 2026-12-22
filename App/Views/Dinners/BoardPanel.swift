@@ -52,14 +52,6 @@ struct BoardPanel: View {
                                     .accessibilityHidden(true)   // the button already says it all
                             }
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(alignment: .topTrailing) {
-                                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(theme.color("primaryStrong"))
-                                    .frame(width: 34, height: 34)
-                                    .background(Circle().fill(theme.color("surface")))
-                                    .padding(8)
-                            }
                             .contentShape(Rectangle())
                     } else {
                         missingPicture.frame(height: 160)
@@ -70,25 +62,48 @@ struct BoardPanel: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { dinners.openBoard = board }
                 .accessibilityLabel("Open this week's whiteboard full screen, \(BoardFormat.progress(board))")
-                HStack {
+                if !board.boxes.isEmpty { petalsDone(board) }
+                HStack(spacing: 4) {
                     Text(BoardFormat.progress(board))
                         .foregroundStyle(theme.color("deep"))
-                    Spacer()
+                    Spacer(minLength: 0)
                     Menu {
                         Button("Take a picture", systemImage: "camera", action: openCamera)
                         Button("Choose one from Photos", systemImage: "photo") { dinners.pictureSource = .library }
                     } label: {
-                        Label("New picture", systemImage: "camera")
-                            .foregroundStyle(theme.color("accentInk"))
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
+                        heroIcon("camera")
                     }
+                    .accessibilityLabel("New picture")
+                    Button { dinners.openBoard = board } label: { heroIcon("arrow.up.left.and.arrow.down.right") }
+                        .buttonStyle(TactilePressStyle(cornerRadius: 22))
+                        .accessibilityHidden(true)   // the picture itself already offers this
                 }
-                .font(bloomBody(14, weight: .semibold))
-                .padding(.horizontal, 6)
+                .font(bloomBody(15, weight: .semibold))
+                .padding(.leading, 6)
             }
             .frame(maxWidth: .infinity)
         }
+    }
+
+    private func heroIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(theme.color("primaryStrong"))
+            .frame(width: 44, height: 44)
+            .background(Circle().fill(theme.color("surfaceSoft")))
+            .contentShape(Circle())
+    }
+
+    /// The week at a glance: one bar per box, filled as dinners get checked off.
+    private func petalsDone(_ board: Whiteboard) -> some View {
+        HStack(spacing: 5) {
+            ForEach(board.boxes.sorted { $0.y < $1.y }) { box in
+                Capsule().fill(theme.color(box.checked ? "primaryStrong" : "surfaceSoft"))
+            }
+        }
+        .frame(height: 5)
+        .padding(.horizontal, 6)
+        .accessibilityHidden(true)
     }
 
     private var pictureButtons: some View {
@@ -105,8 +120,8 @@ struct BoardPanel: View {
             .discoverable("board.camera", cornerRadius: 24)
             Button { dinners.pictureSource = .library } label: {
                 Text("Choose one from Photos")
-                    .font(bloomBody(13, weight: .semibold))
-                    .foregroundStyle(theme.color("accentInk"))
+                    .font(bloomBody(14, weight: .semibold))
+                    .foregroundStyle(theme.color("deep"))
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -345,9 +360,10 @@ struct BoardViewer: View {
             if let board = dinners.board(boardId) {
                 if let image = BoardFiles.load(boardId, maxPixel: Int(BoardFiles.maxEdge)) {
                     picture(image, board)
-                        // While adding boxes, nothing may cover the picture.
-                        .padding(.vertical, placing ? 60 : 0)
-                        .ignoresSafeArea(.container, edges: placing ? [] : .all)
+                        // Controls get their own space, so they never cover the
+                        // picture. Hide them and it takes the whole screen.
+                        .padding(.vertical, showsControls ? 62 : 0)
+                        .ignoresSafeArea(.container, edges: showsControls ? [] : .all)
                 } else {
                     ContentUnavailableView("This picture is missing", systemImage: "photo")
                         .colorScheme(.dark)
@@ -411,9 +427,10 @@ struct BoardViewer: View {
     private func topBar(_ board: Whiteboard) -> some View {
         HStack(spacing: 10) {
             circle("trash", "Delete whiteboard") { confirmDelete = true }
-                .opacity(showsControls ? 1 : 0)
-                .allowsHitTesting(showsControls)
-                .accessibilityHidden(!showsControls)
+                // Only while editing; it still holds its place so the title stays centered.
+                .opacity(placing ? 1 : 0)
+                .allowsHitTesting(placing)
+                .accessibilityHidden(!placing)
             Spacer(minLength: 0)
             if showsControls {
                 Text(placing ? hint(board) : BoardFormat.progress(board))
@@ -607,13 +624,22 @@ private final class FittingScrollView: UIScrollView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 0, bounds.height > 0 else { return }
-        // Refit on first layout and whenever the phone turns.
+        // Refit on first layout and whenever the phone turns. Showing or hiding
+        // the controls only changes the height, and keeps her place.
         if bounds.size != fitted {
+            let zoom = fitted.width == bounds.width ? zoomScale : 1
+            let middle = CGPoint(x: bounds.midX / max(contentSize.width, 1), y: bounds.midY / max(contentSize.height, 1))
             fitted = bounds.size
             zoomScale = 1
             let width = min(bounds.width, bounds.height * aspect)
             picture.frame = CGRect(x: 0, y: 0, width: width, height: width / aspect)
             contentSize = picture.frame.size
+            if zoom > 1 {
+                zoomScale = zoom
+                contentOffset = CGPoint(
+                    x: min(max(middle.x * contentSize.width - bounds.width / 2, 0), max(contentSize.width - bounds.width, 0)),
+                    y: min(max(middle.y * contentSize.height - bounds.height / 2, 0), max(contentSize.height - bounds.height, 0)))
+            }
         }
         picture.center = CGPoint(x: max(contentSize.width, bounds.width) / 2,
                                  y: max(contentSize.height, bounds.height) / 2)

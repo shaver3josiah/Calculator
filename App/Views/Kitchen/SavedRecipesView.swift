@@ -19,11 +19,13 @@ struct MyRecipesButton: View {
                 Text("My Recipes")
                     .font(bloomBody(15, weight: .semibold))
                 Spacer()
-                Text("\(kitchen.savedRecipes.count)")
-                    .font(bloomNumber(14, weight: .semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(theme.color("surfaceSoft")))
+                if !kitchen.savedRecipes.isEmpty {
+                    Text("\(kitchen.savedRecipes.count)")
+                        .font(bloomNumber(14, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(theme.color("surfaceSoft")))
+                }
                 Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(theme.color("muted"))

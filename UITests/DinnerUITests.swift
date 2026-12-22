@@ -43,8 +43,66 @@ final class DinnerUITests: XCTestCase {
 
     private func shot(_ name: String) {
         Thread.sleep(forTimeInterval: 0.9)   // let the springs settle
+        let name = min(app.frame.width, app.frame.height) > 400 ? "big-" + name : name
         try? XCUIScreen.main.screenshot().pngRepresentation
             .write(to: URL(fileURLWithPath: "/tmp/bloom-shots/\(name).png"))
+    }
+
+    // MARK: Nothing on top of anything else
+
+    /// Everything she can read or tap, cut down to the part that is on screen.
+    private func visible(_ e: XCUIElementSnapshot, in clip: CGRect, above floor: CGFloat) -> [(name: String, frame: CGRect)] {
+        var clip = clip
+        if e.elementType == .scrollView {
+            clip = clip.intersection(e.frame)
+            // The page scrolls under the dish strip; the strip's own row doesn't.
+            if !clip.isNull, e.frame.height > 200 { clip.size.height = max(min(clip.maxY, floor) - clip.minY, 0) }
+        }
+        if [.button, .staticText, .textField].contains(e.elementType) {
+            let part = e.frame.intersection(clip)
+            return !part.isNull && part.width > 4 && part.height > 4 ? [(e.label, part)] : []
+        }
+        return e.children.flatMap { visible($0, in: clip, above: floor) }
+    }
+
+    private func checkNothingOverlaps(_ screen: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        Thread.sleep(forTimeInterval: 1)
+        let strip = app.buttons["Hide dishes"]
+        let floor = strip.exists ? strip.frame.minY : .greatestFiniteMagnitude
+        let items = visible(try app.snapshot(), in: app.frame, above: floor)
+        XCTAssertGreaterThan(items.count, 5, screen, file: file, line: line)
+        for (i, a) in items.enumerated() {
+            for b in items[(i + 1)...] {
+                let shared = a.frame.intersection(b.frame)
+                XCTAssertFalse(!shared.isNull && shared.width > 4 && shared.height > 4,
+                               "\(screen): '\(a.name)' \(a.frame) is on top of '\(b.name)' \(b.frame)", file: file, line: line)
+            }
+        }
+    }
+
+    func testNothingOverlaps() throws {
+        continueAfterFailure = true   // list every clash in one run
+        try checkNothingOverlaps("week")
+        dish("Tacos").tap()
+        try checkNothingOverlaps("dish in hand")
+        button("Put it back").tap()
+        button("Hide dishes").tap()
+        try checkNothingOverlaps("week, dishes hidden")
+        shot("19-week")
+        button("Show dishes").tap()
+        button("Month").tap()
+        try checkNothingOverlaps("month")
+        shot("20-month")
+        button("Whiteboard").tap()
+        try checkNothingOverlaps("whiteboard")
+        button("Recipe").tap()
+        try checkNothingOverlaps("recipe form")
+        shot("21-recipe")
+        swipeUpOnKitchen()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        try checkNothingOverlaps("week, sideways")
+        shot("22-week-sideways")
+        XCUIDevice.shared.orientation = .portrait
     }
 
     func testARecipeBringsItsTimeAndCalories() {
@@ -197,6 +255,10 @@ final class DinnerUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["1 of 7 done"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.buttons["Checkbox, Monday"].firstMatch.value as? String, "checked")
         shot("8-checked-off")
+        // The controls have their own space above and below the picture.
+        for control in ["Close picture", "Check off", "Edit boxes", "Turn sideways"] {
+            XCTAssertFalse(picture.frame.intersects(button(control).frame), "\(control) covers the picture")
+        }
 
         // A tap on empty board hides everything but the X, and never adds a box.
         picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.96)).tap()
