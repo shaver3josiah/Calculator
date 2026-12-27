@@ -12,7 +12,7 @@ struct BloomTabBar: View {
                 BloomTabButton(
                     tab: tab,
                     isActive: tab == selection,
-                    showLabel: themeStore.showTabLabels
+                    showLabel: themeStore.nameEveryTab || tab == selection
                 ) {
                     if selection != tab { onSelect(tab) }
                 }
@@ -25,8 +25,8 @@ struct BloomTabBar: View {
                 })
             }
         }
-        .padding(.top, 10)
-        .padding(.bottom, 6)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
         .padding(.horizontal, 6)
         .background(themeStore.color("surface"))
         .overlay(alignment: .top) {
@@ -37,83 +37,41 @@ struct BloomTabBar: View {
     }
 }
 
+/// Every tab keeps its own seventh of the bar, named or not: if the named one
+/// grew, the others would slide out from under her thumb.
 private struct BloomTabButton: View {
     @Environment(ThemeStore.self) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let tab: BloomTab
     let isActive: Bool
     let showLabel: Bool
     let onTap: () -> Void
 
-    // On activation a pink→gold hairline traces once; the active tab then keeps a
-    // slow, low-contrast breathing shimmer. Only the active tab's outline is visible.
-    @State private var drawEnd: CGFloat = 0
-    @State private var breathe = false
-
     var body: some View {
         Button(action: onTap) {
-            VStack(spacing: 3) {
+            VStack(spacing: 2) {
                 Image(systemName: tab.symbol)
-                    .font(.system(size: 18, weight: isActive ? .semibold : .regular))
+                    .font(.system(size: showLabel ? 17 : 20, weight: isActive ? .semibold : .regular))
                     .frame(height: 22)
                 if showLabel {
                     Text(tab.label)
-                        .font(bloomBody(9.5, weight: isActive ? .semibold : .regular))
+                        .font(bloomBody(10, weight: isActive ? .bold : .regular))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
-            .frame(height: 38)
-            .foregroundStyle(isActive ? theme.color("primaryStrong") : theme.color("muted"))
+            .foregroundStyle(theme.color(isActive ? "accentInk" : "muted"))
             .frame(maxWidth: .infinity)
-            .overlay { outline }
+            .frame(height: 44)
+            .background {
+                if isActive {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.color("surfaceSoft"))
+                }
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onChange(of: isActive) { _, nowActive in
-            if nowActive {
-                if outlineVisible { redraw() } else { drawEnd = 1 }
-                startBreathing()
-            } else {
-                var tx = Transaction()
-                tx.disablesAnimations = true
-                withTransaction(tx) { breathe = false }
-            }
-        }
-        .onAppear {
-            if isActive {
-                drawEnd = 1
-                startBreathing()
-            }
-        }
-    }
-
-    // Encircle only makes sense as the active-tab cue when labels are hidden.
-    private var outlineVisible: Bool { isActive && !showLabel && theme.shimmerOn }
-
-    private var outline: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .trim(from: 0, to: reduceMotion ? (outlineVisible ? 1 : 0) : drawEnd)
-            .stroke(
-                LinearGradient(
-                    colors: [theme.color("primary"), theme.color("flowerCenter")],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                style: StrokeStyle(lineWidth: 1, lineCap: .round)
-            )
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .opacity(outlineVisible ? (reduceMotion ? 0.4 : (breathe ? 0.55 : 0.28)) : 0)
-            .allowsHitTesting(false)
-    }
-
-    private func redraw() {
-        guard !reduceMotion else { return }
-        drawEnd = 0
-        withAnimation(BloomMotion.draw) { drawEnd = 1 }
-    }
-
-    private func startBreathing() {
-        withAnimation(.easeInOut(duration: BloomMotion.shimmerHalf).repeatForever(autoreverses: true)) {
-            breathe = true
-        }
+        .accessibilityLabel(tab.label)
+        .accessibilityIdentifier("tab-" + tab.rawValue)   // a page can hold a "Lists" button too
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }

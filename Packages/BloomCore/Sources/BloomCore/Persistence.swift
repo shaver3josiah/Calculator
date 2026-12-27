@@ -12,7 +12,8 @@ public enum StoreKey: String, CaseIterable, Sendable {
     case memory = "bloom_memory"
     case songs = "bloom_songs"
     case budget2 = "bloom_budget2"
-    case tabLabels = "bloom_tablabels"
+    /// v2: off now means "name only the tab she is on", which v1 had no way to say.
+    case tabLabels = "bloom_tablabels_v2"
     case motion = "bloom_motion"
     case counterTop = "bloom_countertop"
     case calcLog = "bloom_calclog"

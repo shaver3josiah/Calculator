@@ -182,8 +182,8 @@ struct ThemeEditorView: View {
                 .foregroundStyle(themeStore.color("muted"))
                 .textCase(.uppercase)
             VStack(spacing: 0) {
-                Toggle(isOn: Binding(get: { themeStore.showTabLabels }, set: { themeStore.showTabLabels = $0 })) {
-                    Text("Show tab labels")
+                Toggle(isOn: Binding(get: { themeStore.nameEveryTab }, set: { themeStore.nameEveryTab = $0 })) {
+                    Text("Name every tab")
                         .font(bloomBody(14))
                         .foregroundStyle(themeStore.color("text"))
                 }

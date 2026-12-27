@@ -48,6 +48,20 @@ final class DinnerPlanTests: XCTestCase {
         XCTAssertEqual(plan.recent(1).map(\.name), ["Tacos"])
     }
 
+    func testSevenDaysAlwaysLeadWithTodayAndNeverSkipOrRepeatOne() {
+        // A Saturday, and pages that cross the new year and a clock change.
+        for today in ["2027-01-02", "2026-12-31", "2027-03-10"].map({ DinnerCalendar.date($0, cal)! }) {
+            let evening = cal.date(byAdding: .hour, value: 21, to: today)!
+            XCTAssertEqual(DinnerCalendar.sevenDays(holding: evening, today: evening, cal).first, today)
+            var keys: [String] = []
+            for page in -2...2 {
+                let anchor = cal.date(byAdding: .day, value: page * 7, to: evening)!
+                keys += DinnerCalendar.sevenDays(holding: anchor, today: evening, cal).map { DinnerCalendar.key($0, cal) }
+            }
+            XCTAssertEqual(keys, (-14..<21).map { DinnerCalendar.key(cal.date(byAdding: .day, value: $0, to: today)!, cal) })
+        }
+    }
+
     func testWeekCrossesTheYearAndDaylightSaving() {
         let nye = DinnerCalendar.date("2026-12-31", cal)!
         let week = DinnerCalendar.week(of: nye, cal).map { DinnerCalendar.key($0, cal) }

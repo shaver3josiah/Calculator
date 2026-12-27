@@ -7,11 +7,14 @@ jobs:
   app-build:
     runs-on: macos-latest
     timeout-minutes: 60
-    # Neither phone needs the other's result, so they run side by side.
+    # No part needs another's result, so they run side by side. small-2 takes the
+    # tests named below and small takes every other one, so none can be missed.
+    env:
+      SMALL_2: testWhiteboardCheckboxes testDarkModeAndLandscape testARecipeBringsItsTimeAndCalories testNothingOverlaps testTabsHoldStillAndKeepTheirNames
     strategy:
       fail-fast: false
       matrix:
-        phone: [small, large]
+        phone: [small, small-2, large]
     steps:
       - uses: actions/checkout@v6
       - name: Select newest Xcode (iOS 26 SDK)
@@ -29,7 +32,7 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
       - name: Pick a simulator
-        if: matrix.phone == 'small'
+        if: startsWith(matrix.phone, 'small')
         id: sim
         run: |
           set -e
@@ -72,14 +75,16 @@ jobs:
       # Linux in test.yml; the stores in App/ import SwiftUI, so they need a
       # booted simulator and can only run here.
       - name: Put a whiteboard photo in the simulator's library
-        if: matrix.phone == 'small'
+        if: startsWith(matrix.phone, 'small')
         run: |
           xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
           xcrun simctl addmedia "${{ steps.sim.outputs.udid }}" UITests/whiteboard.jpg
       - name: Run App unit and UI tests
-        if: matrix.phone == 'small'
+        if: startsWith(matrix.phone, 'small')
         run: |
           set -o pipefail
+          [ "${{ matrix.phone }}" = small-2 ] && flag=-only-testing || flag=-skip-testing
+          part=(); for t in $SMALL_2; do part+=("$flag:BloomUITests/DinnerUITests/$t"); done
           mkdir -p /tmp/bloom-shots
           xcrun simctl io "${{ steps.sim.outputs.udid }}" recordVideo --codec h264 --force /tmp/bloom-shots/run.mp4 &
           recorder=$!
@@ -89,6 +94,7 @@ jobs:
             -scheme Bloom \
             -configuration Debug \
             -destination "id=${{ steps.sim.outputs.udid }}" \
+            "${part[@]}" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
       # What fits the smallest phone can still go wrong on the largest one.
@@ -114,6 +120,8 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -only-testing:BloomUITests/DinnerUITests/testNothingOverlaps \
             -only-testing:BloomUITests/DinnerUITests/testPlanningByTap \
+            -only-testing:BloomUITests/DinnerUITests/testTapADayThenADish \
+            -only-testing:BloomUITests/DinnerUITests/testTabsHoldStillAndKeepTheirNames \
             -only-testing:BloomUITests/DinnerUITests/testWhiteboardCheckboxes \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
       # Nobody on this project has a Mac: these pictures are how the screens get

@@ -6,8 +6,9 @@ final class ThemeStore {
     var spec: ThemeSpec
     var presetNames: [String] = ["cherry", "rose", "peony", "soft", "midnight"]
     var radius: CGFloat = 22
-    var showTabLabels: Bool = true {
-        didSet { JSONStore.shared.set(.tabLabels, showTabLabels) }
+    /// Off: only the tab she is on shows its name.
+    var nameEveryTab: Bool = false {
+        didSet { JSONStore.shared.set(.tabLabels, nameEveryTab) }
     }
     /// Raw values of the features she has put away (Settings > Features).
     private(set) var hiddenFeatures: Set<String> = Feature.hiddenAtFirst {
@@ -64,7 +65,7 @@ final class ThemeStore {
         }
     }
     // Calc display-card left column visibility (both default on). Same persistence
-    // shape as showTabLabels — a plain Bool file, loaded in init, saved on didSet.
+    // shape as nameEveryTab — a plain Bool file, loaded in init, saved on didSet.
     var showCalcLog: Bool = true {
         didSet { JSONStore.shared.set(.calcLog, showCalcLog) }
     }
@@ -127,7 +128,7 @@ final class ThemeStore {
         }
         spec = initialSpec
         radius = ThemeStore.parseRadius(initialSpec.tokens["radius"])
-        showTabLabels = JSONStore.shared.get(.tabLabels, as: Bool.self) ?? true
+        nameEveryTab = JSONStore.shared.get(.tabLabels, as: Bool.self) ?? false
         hiddenFeatures = JSONStore.shared.get(.hiddenFeatures, as: Set<String>.self) ?? Feature.hiddenAtFirst
         showCalcLog = JSONStore.shared.get(.calcLog, as: Bool.self) ?? true
         showChordWheel = JSONStore.shared.get(.chordWheel, as: Bool.self) ?? true

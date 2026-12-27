@@ -48,12 +48,18 @@ final class DinnerStore {
 
     var mode: DinnerMode = .week {
         // On a small phone today can sit behind the dishes; bring it out.
-        didSet { if mode != oldValue, isOnToday { showToday() } }
+        didSet {
+            guard mode != oldValue else { return }
+            waiting = nil
+            if isOnToday { showToday() }
+        }
     }
     /// Any date inside the week or month on screen.
-    var anchor = Date()
+    var anchor = Date() { didSet { waiting = nil } }
     /// A dish she tapped in the tray; the next day she taps receives it.
     var picked: PlannedDish?
+    /// The other way round: an empty day she tapped; the next dish goes there.
+    private(set) var waiting: String?
 
     /// Held here rather than decoded from the drop, so a day can answer "yes" or
     /// "full" the moment she is over it. Drags never leave the app.
@@ -77,7 +83,8 @@ final class DinnerStore {
     /// Per day, so a second refusal elsewhere never re-shakes the first one.
     private(set) var refusals: [String: Int] = [:]
     private(set) var placements = 0
-    private var lastSeenDay = DinnerCalendar.key(Date())
+    /// Kept, not worked out on the fly, so the screen redraws when it changes.
+    private(set) var today = DinnerCalendar.key(Date())
 
     init() {
         plan = JSONStore.shared.get(.dinners, as: DinnerPlan.self) ?? DinnerPlan()
@@ -86,10 +93,20 @@ final class DinnerStore {
 
     // MARK: Where she is
 
+    /// The calendar week, for Month's headings and for filing whiteboards.
     var weekDays: [Date] { DinnerCalendar.week(of: anchor) }
 
+    /// The seven days on the week page. On the first page today leads.
+    var shownDays: [Date] {
+        DinnerCalendar.sevenDays(holding: anchor, today: DinnerCalendar.date(today) ?? Date())
+    }
+
+    /// Tonight has its own card, so the list below starts with tomorrow.
+    var listedDays: [Date] { shownDays.filter { DinnerCalendar.key($0) != today } }
+
     var isOnToday: Bool {
-        DinnerCalendar.current.isDate(anchor, equalTo: Date(), toGranularity: mode == .month ? .month : .weekOfYear)
+        mode == .week ? shownDays.contains { DinnerCalendar.key($0) == today }
+            : DinnerCalendar.current.isDate(anchor, equalTo: Date(), toGranularity: mode == .month ? .month : .weekOfYear)
     }
 
     func step(_ by: Int) {
@@ -98,12 +115,13 @@ final class DinnerStore {
     }
 
     /// iOS can keep the app alive for days. Opening Dinners on a new day should
-    /// show this week, not the one she last looked at.
-    func catchUpToToday() {
-        let today = DinnerCalendar.key(Date())
-        guard today != lastSeenDay else { return }
-        lastSeenDay = today
-        anchor = Date()
+    /// show this week, not the one she last looked at, and tonight must never
+    /// still be last night.
+    func catchUpToToday(_ now: Date = Date()) {
+        let day = DinnerCalendar.key(now)
+        guard day != today else { return }
+        today = day
+        anchor = now
     }
 
     func showToday() {
@@ -127,6 +145,13 @@ final class DinnerStore {
         dragging = item
         lastOver = nil
         picked = nil
+        waiting = nil
+    }
+
+    /// Tapping the same day again changes her mind.
+    func wait(on day: String?) {
+        waiting = day == waiting ? nil : day
+        if let waiting { show(waiting) }   // the dishes are about to slide up over it
     }
 
     func canTake(on day: String) -> Bool {
@@ -277,6 +302,10 @@ final class DinnerStore {
 enum DinnerFormat {
     static func day(_ key: String) -> String {
         DinnerCalendar.date(key)?.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()) ?? key
+    }
+
+    static func weekday(_ key: String) -> String {
+        DinnerCalendar.date(key)?.formatted(.dateTime.weekday(.wide)) ?? key
     }
 
     static func week(_ days: [Date]) -> String {

@@ -61,7 +61,7 @@ struct VerticalTabRail: View {
             VStack(spacing: 3) {
                 Image(systemName: tab.symbol)
                     .font(.system(size: 18, weight: active ? .semibold : .regular))
-                if theme.showTabLabels {
+                if theme.nameEveryTab || active {
                     Text(tab.label)
                         .font(bloomBody(8, weight: active ? .semibold : .regular))
                         .lineLimit(1)

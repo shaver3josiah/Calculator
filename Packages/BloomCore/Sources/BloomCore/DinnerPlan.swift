@@ -98,6 +98,15 @@ public enum DinnerCalendar {
         return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: start) }
     }
 
+    /// Seven days at a time counted from today, so tonight always leads and the
+    /// days ahead follow it, even on the last day of a calendar week.
+    public static func sevenDays(holding date: Date, today: Date, _ cal: Calendar = current) -> [Date] {
+        let start = cal.startOfDay(for: today)
+        let away = cal.dateComponents([.day], from: start, to: cal.startOfDay(for: date)).day ?? 0
+        let first = Int((Double(away) / 7).rounded(.down)) * 7
+        return (first..<first + 7).compactMap { cal.date(byAdding: .day, value: $0, to: start) }
+    }
+
     /// Every day of the month, led by nils so the 1st sits under its weekday.
     public static func monthGrid(of date: Date, _ cal: Calendar = current) -> [Date?] {
         guard let start = cal.dateInterval(of: .month, for: date)?.start,

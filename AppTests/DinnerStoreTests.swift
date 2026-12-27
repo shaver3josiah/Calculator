@@ -125,6 +125,41 @@ final class DinnerStoreTests: XCTestCase {
         XCTAssertFalse(relaunched.tabs.contains(.music))
     }
 
+    func testTonightLeadsAndMovesOnOvernight() throws {
+        let store = freshStore()
+        let key = { (d: Date) in DinnerCalendar.key(d) }
+        XCTAssertEqual(store.shownDays.first.map(key), store.today)
+        XCTAssertEqual(store.listedDays.count, 6, "tonight is on its card, not in the list too")
+        XCTAssertTrue(store.isOnToday)
+
+        store.step(-1)
+        XCTAssertFalse(store.isOnToday)
+        XCTAssertEqual(store.listedDays.count, 7)
+        XCTAssertTrue(store.listedDays.allSatisfy { key($0) < store.today })
+
+        // Left open overnight, on an old page, with a day half chosen.
+        store.wait(on: store.today)
+        let tomorrow = try XCTUnwrap(DinnerCalendar.current.date(byAdding: .day, value: 1, to: Date()))
+        store.catchUpToToday(tomorrow)
+        XCTAssertEqual(store.today, key(tomorrow))
+        XCTAssertEqual(store.shownDays.first.map(key), key(tomorrow))
+        XCTAssertNil(store.waiting)
+    }
+
+    func testADayWaitsForOneDishOnly() {
+        let store = freshStore()
+        store.wait(on: "2026-12-21")
+        XCTAssertEqual(store.waiting, "2026-12-21")
+        store.wait(on: "2026-12-21")
+        XCTAssertNil(store.waiting, "the same tap undoes it")
+        store.wait(on: "2026-12-21")
+        store.mode = .month
+        XCTAssertNil(store.waiting, "never left waiting on a day she can't see")
+        store.wait(on: "2026-12-21")
+        store.lift(.dish(PlannedDish(name: "Tacos")))
+        XCTAssertNil(store.waiting)
+    }
+
     func testTrayOffersWhatSheTypesOnce() {
         let store = freshStore()
         XCTAssertEqual(store.tray(recipes: [], query: "Pierogies").map(\.name), ["Pierogies"])

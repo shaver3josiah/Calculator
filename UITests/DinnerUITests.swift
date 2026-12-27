@@ -31,6 +31,21 @@ final class DinnerUITests: XCTestCase {
         return match
     }
 
+    /// The dishes stay folded until wanted, and remember being left out.
+    private func dishes(out: Bool) {
+        let toggle = app.buttons[out ? "Show dishes" : "Hide dishes"]
+        if toggle.waitForExistence(timeout: 2) { toggle.tap() }
+        XCTAssertTrue(app.buttons[out ? "Hide dishes" : "Show dishes"].waitForExistence(timeout: 5))
+    }
+
+    /// A day by how far it is from today, planned or not.
+    private func day(_ ahead: Int) -> XCUIElement {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US")
+        format.dateFormat = "EEEE, MMM d"
+        return button(format.string(from: Calendar.current.date(byAdding: .day, value: ahead, to: Date())!) + ",")
+    }
+
     override func tearDown() {
         if (testRun?.failureCount ?? 0) > 0 { shot("failed-" + name.filter(\.isLetter)) }
         super.tearDown()
@@ -82,16 +97,15 @@ final class DinnerUITests: XCTestCase {
 
     /// Today is never tucked behind the dishes, even on the smallest phone.
     private func checkTodayShows() {
-        let format = DateFormatter()
-        format.locale = Locale(identifier: "en_US")
-        format.dateFormat = "EEEE, MMM d"
-        XCTAssertLessThanOrEqual(button(format.string(from: Date()) + ",").frame.maxY,
+        XCTAssertLessThanOrEqual(day(0).frame.maxY,
                                  button("Hide dishes").frame.minY + 1)
     }
 
     func testNothingOverlaps() throws {
         continueAfterFailure = true   // list every clash in one run
+        dishes(out: true)
         try checkNothingOverlaps("week")
+        checkTodayShows()
         dish("Tacos").tap()
         try checkNothingOverlaps("dish in hand")
         button("Put it back").tap()
@@ -133,8 +147,7 @@ final class DinnerUITests: XCTestCase {
         shot("13-my-recipes-filter")
         dish("Meatloaf").tap()
         button("nothing planned").tap()
-        let day = button(", Meatloaf")
-        XCTAssertEqual(day.value as? String, "1 hr 10 min, 540 cal")
+        XCTAssertEqual(button(", Meatloaf").value as? String, "1 hr 10 min, 540 cal")
         shot("14-week-with-summary")
     }
 
@@ -152,18 +165,78 @@ final class DinnerUITests: XCTestCase {
         field.typeText("\n")   // return takes the best match in hand
         XCTAssertTrue(app.staticTexts["Now tap a day for Spaghetti"].waitForExistence(timeout: 3))
         button("Put it back").tap()
+        dishes(out: true)
         XCTAssertTrue(dish("Tacos").exists)
     }
 
+    /// The new way in: tap an empty day, the dishes come up, tap one, done.
+    func testTapADayThenADish() {
+        dishes(out: false)
+        XCTAssertFalse(app.buttons["Burgers"].exists)
+        let empty = button("nothing planned")
+        let label = empty.label.replacingOccurrences(of: "nothing planned", with: "")
+        empty.tap()
+        XCTAssertTrue(dish("Burgers").isHittable)
+        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Dinner for'")).firstMatch.exists)
+        XCTAssertLessThanOrEqual(button(label).frame.maxY, button("Hide dishes").frame.minY + 1, "the day she tapped stays in view")
+        shot("27-day-waiting")
+        // Changing her mind puts it all away; a second try plans it.
+        button(label).tap()
+        XCTAssertTrue(app.buttons["Show dishes"].waitForExistence(timeout: 5))
+        button(label).tap()
+        dish("Burgers").tap()
+        XCTAssertTrue(button(label + "Burgers").exists)
+        XCTAssertTrue(app.buttons["Show dishes"].waitForExistence(timeout: 5), "and the dishes tuck away again")
+        shot("28-tonight")
+    }
+
+    /// Tonight on top must not cost her any other day.
+    func testEveryDayIsStillReachable() {
+        dishes(out: false)
+        for ahead in 0..<7 { XCTAssertTrue(day(ahead).exists, "day \(ahead)") }
+        button("Next week").tap()
+        for ahead in 7..<14 { XCTAssertTrue(day(ahead).exists, "day \(ahead)") }
+        button("Previous week").tap()
+        button("Previous week").tap()
+        for ahead in -7..<0 { XCTAssertTrue(day(ahead).exists, "day \(ahead)") }
+        shot("29-last-week")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Back to today'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["This week"].waitForExistence(timeout: 5))
+    }
+
+    /// Icons without names: they must hold still, be easy to hit, and still say
+    /// what they are to VoiceOver.
+    func testTabsHoldStillAndKeepTheirNames() {
+        let tabs = ["calc": "Calculator", "proj": "Projection", "lists": "Lists", "kitchen": "Kitchen",
+                    "tools": "Tools", "budget": "Budget", "music": "Music"]
+        let places = Dictionary(uniqueKeysWithValues: tabs.keys.map { ($0, app.buttons["tab-" + $0].frame) })
+        for (tab, name) in tabs {
+            let button = app.buttons["tab-" + tab]
+            XCTAssertEqual(button.label, name)
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44, name)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44, name)
+        }
+        for tab in tabs.keys.sorted() {
+            app.buttons["tab-" + tab].tap()
+            Thread.sleep(forTimeInterval: 0.6)
+            XCTAssertTrue(app.buttons["tab-" + tab].isSelected, tab)
+            for (other, place) in places {
+                XCTAssertEqual(app.buttons["tab-" + other].frame.minX, place.minX, accuracy: 1, "\(other) moved when \(tab) was chosen")
+            }
+            shot("30-tab-\(tab)")
+        }
+    }
+
     func testTheDayBoxShowsItsDateAndDoesNotOpenTheDay() {
-        let day = button("nothing planned")
-        let box = day.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 27, dy: 0))
+        dishes(out: false)
+        let tomorrow = day(1)
+        let box = tomorrow.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 27, dy: 0))
         box.tap()
         shot("24-date-shown")
         XCTAssertFalse(app.textFields["Add a dish"].exists)
+        XCTAssertTrue(app.buttons["Show dishes"].exists)
         box.tap()
-        day.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
-        XCTAssertTrue(app.textFields["Add a dish"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["Add a dish"].exists)
     }
 
     func testVisualizeIsAwayUntilSwitchedOn() {
@@ -215,6 +288,7 @@ final class DinnerUITests: XCTestCase {
     }
 
     func testPlanningByDrag() {
+        dishes(out: true)
         // Hold a dish and drag it onto an open day.
         dish("Tacos").tap()
         button("nothing planned").tap()
@@ -230,6 +304,7 @@ final class DinnerUITests: XCTestCase {
     }
 
     func testPlanningByTap() {
+        dishes(out: true)
         shot("1-week-empty")
 
         // Tap a dish, tap a day.
@@ -260,15 +335,18 @@ final class DinnerUITests: XCTestCase {
     }
 
     func testHidingTheDishesEvenWhileTyping() {
-        button("Hide dishes").tap()
-        XCTAssertFalse(app.buttons["Tacos"].waitForExistence(timeout: 1))
-        shot("17-tray-folded")
-
-        // Remembered after closing the app, and days still open for planning.
+        // Leaving them out is remembered after closing the app, and so is hiding.
+        dishes(out: true)
         app.terminate()
         app.launch()
         swipeUpOnKitchen()
-        button("Show dishes").tap()
+        button("Hide dishes").tap()
+        XCTAssertFalse(app.buttons["Tacos"].waitForExistence(timeout: 1))
+        shot("17-tray-folded")
+        app.terminate()
+        app.launch()
+        swipeUpOnKitchen()
+        XCTAssertTrue(button("Show dishes").isHittable)
 
         app.textFields["Search dinners"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
@@ -279,7 +357,6 @@ final class DinnerUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         XCTAssertTrue(button("Show dishes").isHittable)
         XCTAssertTrue(button("Kitchen").isHittable, "the tabs come back")
-        button("Show dishes").tap()
     }
 
     func testWhiteboardCheckboxes() {
