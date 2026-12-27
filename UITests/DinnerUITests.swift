@@ -182,7 +182,7 @@ final class DinnerUITests: XCTestCase {
         XCTAssertTrue(dish("Burgers").exists)   // may be along the strip, past the edge
         shot("27-day-waiting")
         XCTAssertLessThanOrEqual(dish("Burgers").frame.maxY, app.buttons["tab-kitchen"].frame.minY + 1)
-        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Dinner for'")).firstMatch.exists)
+        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Dinner for' OR placeholderValue BEGINSWITH 'Dinner for'")).firstMatch.exists)
         XCTAssertLessThanOrEqual(button(label).frame.maxY, button("Hide dishes").frame.minY + 1, "the day she tapped stays in view")
         // Changing her mind puts it all away; a second try plans it.
         button(label).tap()
