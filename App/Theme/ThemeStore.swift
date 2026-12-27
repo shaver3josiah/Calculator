@@ -9,6 +9,19 @@ final class ThemeStore {
     var showTabLabels: Bool = true {
         didSet { JSONStore.shared.set(.tabLabels, showTabLabels) }
     }
+    /// Raw values of the features she has put away (Settings > Features).
+    private(set) var hiddenFeatures: Set<String> = Feature.hiddenAtFirst {
+        didSet { JSONStore.shared.set(.hiddenFeatures, hiddenFeatures) }
+    }
+
+    func shows(_ feature: Feature) -> Bool { !hiddenFeatures.contains(feature.rawValue) }
+
+    func show(_ feature: Feature, _ on: Bool) {
+        if on { hiddenFeatures.remove(feature.rawValue) } else { hiddenFeatures.insert(feature.rawValue) }
+    }
+
+    var tabs: [BloomTab] { BloomTab.allCases.filter { !hiddenFeatures.contains($0.rawValue) } }
+
     /// Keypad key silhouette: "soft" (the rounded squares) or "circle".
     /// Read by KeypadButton and the scientific keys; picked in the editor.
     var keyStyle: String = "soft" {
@@ -115,6 +128,7 @@ final class ThemeStore {
         spec = initialSpec
         radius = ThemeStore.parseRadius(initialSpec.tokens["radius"])
         showTabLabels = JSONStore.shared.get(.tabLabels, as: Bool.self) ?? true
+        hiddenFeatures = JSONStore.shared.get(.hiddenFeatures, as: Set<String>.self) ?? Feature.hiddenAtFirst
         showCalcLog = JSONStore.shared.get(.calcLog, as: Bool.self) ?? true
         showChordWheel = JSONStore.shared.get(.chordWheel, as: Bool.self) ?? true
         keyStyle = JSONStore.shared.get(.keyStyle, as: String.self) ?? "soft"

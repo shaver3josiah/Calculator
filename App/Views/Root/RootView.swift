@@ -83,6 +83,12 @@ struct RootView: View {
             SoundStudioView()
         }
         .modifier(DinnerPresentations())
+        // Never leave her standing on something she just put away.
+        .onChange(of: themeStore.hiddenFeatures) { _, _ in
+            if !themeStore.tabs.contains(selectedTab) { selectedTab = .calc }
+            if !kitchenStore.activeTab.isShown(themeStore) { kitchenStore.activeTab = .dinners }
+            if !themeStore.shows(.whiteboard), dinnerStore.mode == .board { dinnerStore.mode = .week }
+        }
     }
 
     /// Dinners has its own X and a return key, and the bar would float over her days.
@@ -97,7 +103,7 @@ struct RootView: View {
         toldAboutLock = true
         ToastCenter.shared.show(
             title: "Screen is pinned to \(pref.label)",
-            message: "To let it turn, tap the pencil and set Screen to Automatic."
+            message: "To let it turn, tap the gear and set Screen to Automatic."
         )
     }
 
@@ -262,7 +268,7 @@ struct RootView: View {
             iconButton(system: "clock", label: "History") {
                 historyStore.isPresented = true
             }
-            iconButton(system: "pencil", label: "Theme and colors") {
+            iconButton(system: "gearshape", label: "Settings") {
                 showThemeEditor = true
             }
         }

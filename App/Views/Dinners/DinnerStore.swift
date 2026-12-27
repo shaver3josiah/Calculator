@@ -4,14 +4,6 @@ import BloomCore
 enum DinnerMode: String, CaseIterable {
     case week, month, board
 
-    var label: String {
-        switch self {
-        case .week: return "Week"
-        case .month: return "Month"
-        case .board: return "Whiteboard"
-        }
-    }
-
     /// Scroll target for a day. Week and month are both on screen while one
     /// fades into the other, so they can't share a name.
     func row(_ day: String) -> String { "\(rawValue)-\(day)" }
@@ -205,8 +197,8 @@ final class DinnerStore {
         ToastCenter.shared.show(title: "Dinner cleared", message: "\(DinnerFormat.day(day)) is open again.")
     }
 
-    /// Recent dishes, then her recipes, then starters. Each name once. Whatever
-    /// she types comes first when it is something new.
+    /// Recent dishes, then her recipes, then starters. Each name once. A search
+    /// leads with the exact name; a dish the app has never heard of goes last.
     func tray(recipes: [SavedRecipe], query: String = "", filter: DishFilter = .all) -> [PlannedDish] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var seen = Set<String>()
@@ -226,7 +218,11 @@ final class DinnerStore {
         for dish in all where q.isEmpty || dish.name.localizedCaseInsensitiveContains(q) {
             if seen.insert(dish.name.lowercased()).inserted { out.append(dish) }
         }
-        if !q.isEmpty, !seen.contains(q.lowercased()) { out.insert(PlannedDish(name: q), at: 0) }
+        if let exact = out.firstIndex(where: { $0.name.lowercased() == q.lowercased() }) {
+            out.insert(out.remove(at: exact), at: 0)
+        } else if !q.isEmpty {
+            out.append(PlannedDish(name: q))
+        }
         return out
     }
 

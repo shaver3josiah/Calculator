@@ -128,7 +128,6 @@ final class DinnerUITests: XCTestCase {
         button("Save to My Recipes").tap()
 
         swipeUpOnKitchen()   // Kitchen was left on Recipe: a plain tap would stay there
-        button("Find or type a dish").tap()
         button("Show All").tap()
         button("My recipes").tap()
         shot("13-my-recipes-filter")
@@ -137,6 +136,56 @@ final class DinnerUITests: XCTestCase {
         let day = button(", Meatloaf")
         XCTAssertEqual(day.value as? String, "1 hr 10 min, 540 cal")
         shot("14-week-with-summary")
+    }
+
+    func testSearchFindsADinner() {
+        let field = app.textFields["Search dinners"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("lasag")
+        button("Clear search").tap()
+        field.tap()
+        field.typeText("spag")
+        XCTAssertTrue(dish("Spaghetti").isHittable)
+        XCTAssertFalse(app.buttons["Tacos"].exists)
+        shot("23-search")
+        field.typeText("\n")   // return takes the best match in hand
+        XCTAssertTrue(app.staticTexts["Now tap a day for Spaghetti"].waitForExistence(timeout: 3))
+        button("Put it back").tap()
+        XCTAssertTrue(dish("Tacos").exists)
+    }
+
+    func testTheDayBoxShowsItsDateAndDoesNotOpenTheDay() {
+        let day = button("nothing planned")
+        let box = day.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 27, dy: 0))
+        box.tap()
+        shot("24-date-shown")
+        XCTAssertFalse(app.textFields["Add a dish"].exists)
+        box.tap()
+        day.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
+        XCTAssertTrue(app.textFields["Add a dish"].waitForExistence(timeout: 5))
+    }
+
+    func testVisualizeIsAwayUntilSwitchedOn() {
+        XCTAssertFalse(app.buttons["Visualize"].exists)
+        setFeature("Visualize", shot: "25-features")
+        XCTAssertTrue(app.buttons["Visualize"].waitForExistence(timeout: 5))
+        app.buttons["Visualize"].tap()
+        setFeature("Visualize")   // off again while standing on it
+        XCTAssertTrue(app.staticTexts["This week"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Visualize"].exists)
+    }
+
+    private func setFeature(_ name: String, shot picture: String? = nil) {
+        button("Settings").tap()
+        if picture != nil { shot("26-settings") }
+        button("Features").tap()
+        let toggle = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        if let picture { shot(picture) }
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        button("Done").tap()
     }
 
     func testPinchFlipsWeekAndMonth() {
@@ -157,7 +206,7 @@ final class DinnerUITests: XCTestCase {
     }
 
     private func setDarkMode() {
-        button("Theme and colors").tap()
+        button("Settings").tap()
         let toggle = app.switches.firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
@@ -191,7 +240,7 @@ final class DinnerUITests: XCTestCase {
 
         // Tapping a day with nothing in hand opens it.
         button(", Tacos").tap()
-        let field = app.textFields.firstMatch
+        let field = app.textFields["Add a dish"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("Rice\n")
@@ -221,9 +270,9 @@ final class DinnerUITests: XCTestCase {
         swipeUpOnKitchen()
         button("Show dishes").tap()
 
-        button("Find or type a dish").tap()
+        app.textFields["Search dinners"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        app.textFields.firstMatch.typeText("Enchil")
+        app.textFields["Search dinners"].typeText("Enchil")
         XCTAssertTrue(dish("Enchil").isHittable, "her dish must sit above the keyboard")
         shot("18-tray-typing")
         button("Hide dishes").tap()

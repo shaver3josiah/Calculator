@@ -8,7 +8,7 @@ struct BloomTabBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(BloomTab.allCases) { tab in
+            ForEach(themeStore.tabs) { tab in
                 BloomTabButton(
                     tab: tab,
                     isActive: tab == selection,

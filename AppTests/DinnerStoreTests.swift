@@ -112,10 +112,25 @@ final class DinnerStoreTests: XCTestCase {
         XCTAssertEqual(recipe.kind, .mains)
     }
 
+    func testVisualizeStartsHiddenAndASwitchIsRemembered() {
+        JSONStore.shared.remove(.hiddenFeatures)
+        defer { JSONStore.shared.remove(.hiddenFeatures) }
+        let theme = ThemeStore()
+        XCTAssertEqual(theme.tabs, BloomTab.allCases)
+        XCTAssertEqual(KitchenTab.allCases.filter { $0.isShown(theme) }, [.dinners, .recipe, .convert])
+        theme.show(.visualize, true)
+        theme.show(.music, false)
+        let relaunched = ThemeStore()
+        XCTAssertTrue(KitchenTab.visualize.isShown(relaunched))
+        XCTAssertFalse(relaunched.tabs.contains(.music))
+    }
+
     func testTrayOffersWhatSheTypesOnce() {
         let store = freshStore()
         XCTAssertEqual(store.tray(recipes: [], query: "Pierogies").map(\.name), ["Pierogies"])
         XCTAssertEqual(store.tray(recipes: [], query: "tacos").map(\.name), ["Tacos"])
+        XCTAssertEqual(store.tray(recipes: [], query: "taco").map(\.name), ["Tacos", "taco"], "what she has comes before a new name")
+        XCTAssertEqual(store.tray(recipes: [], query: "salad").first?.name, "Salad")
         let names = store.tray(recipes: []).map { $0.name.lowercased() }
         XCTAssertEqual(names.count, Set(names).count)
     }

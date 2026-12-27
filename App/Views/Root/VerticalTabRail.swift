@@ -27,7 +27,7 @@ struct VerticalTabRail: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 4) {
-                ForEach(BloomTab.allCases) { tab in
+                ForEach(theme.tabs) { tab in
                     railButton(tab)
                 }
 
@@ -39,7 +39,7 @@ struct VerticalTabRail: View {
 
                 railIcon("speaker.wave.2", label: "Sounds", action: onSound)
                 railIcon("clock", label: "History", action: onHistory)
-                railIcon("pencil", label: "Theme and colors", action: onTheme)
+                railIcon("gearshape", label: "Settings", action: onTheme)
             }
             .padding(.vertical, 6)
         }

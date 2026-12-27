@@ -22,7 +22,10 @@ struct SavedRecipe: Codable, Equatable, Identifiable {
 }
 
 enum KitchenTab: String, CaseIterable {
-    case dinners, convert, recipe, visualize
+    case dinners, recipe, convert, visualize
+
+    /// Dinners and Recipe have no switch, so they always show.
+    func isShown(_ theme: ThemeStore) -> Bool { Feature(rawValue: rawValue).map(theme.shows) ?? true }
 }
 
 /// The two procedurally-drawn Visualize countertop finishes.

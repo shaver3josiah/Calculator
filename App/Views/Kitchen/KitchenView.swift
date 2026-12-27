@@ -94,14 +94,10 @@ struct KitchenView: View {
 
     private var kitchenTabs: some View {
         HStack(spacing: 4) {
-            tabButton("Dinners", tab: .dinners)
-                .discoverable("kitchen.tab.dinners", cornerRadius: theme.radius)
-            tabButton("Convert", tab: .convert)
-                .discoverable("kitchen.tab.convert", cornerRadius: theme.radius)
-            tabButton("Recipe", tab: .recipe)
-                .discoverable("kitchen.tab.recipe", cornerRadius: theme.radius)
-            tabButton("Visualize", tab: .visualize)
-                .discoverable("kitchen.tab.visualize", cornerRadius: theme.radius)
+            ForEach(KitchenTab.allCases.filter { $0.isShown(theme) }, id: \.self) { tab in
+                tabButton(tab.rawValue.capitalized, tab: tab)
+                    .discoverable("kitchen.tab.\(tab.rawValue)", cornerRadius: theme.radius)
+            }
         }
         .padding(4)
         .background(

@@ -11,6 +11,7 @@ struct ThemeEditorView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    featuresRow
                     darkModeRow
                     presetSection
                     keysSection
@@ -22,7 +23,7 @@ struct ThemeEditorView: View {
                 .padding(20)
             }
             .background(themeStore.color("bg"))
-            .navigationTitle("Theme and colors")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -33,7 +34,25 @@ struct ThemeEditorView: View {
         }
     }
 
-    // One friendly switch at the very top: moon on → the midnight garden,
+    private var featuresRow: some View {
+        NavigationLink { FeaturesView() } label: {
+            HStack {
+                SettingsLabel(symbol: "square.grid.2x2", title: "Features", detail: "Choose what shows in the app")
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(themeStore.color("muted"))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(themeStore.color("surface"))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // One friendly switch near the top: moon on → the midnight garden,
     // moon off → right back to the light palette she had.
     private var darkModeRow: some View {
         Toggle(isOn: Binding(get: { themeStore.darkModeOn }, set: { themeStore.darkModeOn = $0 })) {
