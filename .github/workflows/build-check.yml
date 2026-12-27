@@ -7,6 +7,11 @@ jobs:
   app-build:
     runs-on: macos-latest
     timeout-minutes: 60
+    # Neither phone needs the other's result, so they run side by side.
+    strategy:
+      fail-fast: false
+      matrix:
+        phone: [small, large]
     steps:
       - uses: actions/checkout@v6
       - name: Select newest Xcode (iOS 26 SDK)
@@ -24,6 +29,7 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
       - name: Pick a simulator
+        if: matrix.phone == 'small'
         id: sim
         run: |
           set -e
@@ -66,11 +72,12 @@ jobs:
       # Linux in test.yml; the stores in App/ import SwiftUI, so they need a
       # booted simulator and can only run here.
       - name: Put a whiteboard photo in the simulator's library
+        if: matrix.phone == 'small'
         run: |
           xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
           xcrun simctl addmedia "${{ steps.sim.outputs.udid }}" UITests/whiteboard.jpg
       - name: Run App unit and UI tests
-        id: small
+        if: matrix.phone == 'small'
         run: |
           set -o pipefail
           mkdir -p /tmp/bloom-shots
@@ -86,10 +93,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
       # What fits the smallest phone can still go wrong on the largest one.
       - name: Check the largest iPhone
-        if: success() || (failure() && steps.small.outcome == 'failure')
+        if: matrix.phone == 'large'
         run: |
           set -eo pipefail
-          xcrun simctl shutdown "${{ steps.sim.outputs.udid }}" || true
+          mkdir -p /tmp/bloom-shots
           read -r type runtime < <(xcrun simctl list runtimes available -j | python3 -c "
           import json,sys,re
           r=[r for r in json.load(sys.stdin)['runtimes'] if 'iOS' in r['name']][-1]
@@ -115,7 +122,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.phone }}
           path: /tmp/bloom-shots
           if-no-files-found: ignore
       - name: Verify bundled sounds and fonts
