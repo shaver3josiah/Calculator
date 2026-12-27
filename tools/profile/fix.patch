@@ -1,5 +1,5 @@
 diff --git a/App/Effects/Motion.swift b/App/Effects/Motion.swift
-index 802ac23..ed7b8b3 100644
+index 802ac23..e8b72ab 100644
 --- a/App/Effects/Motion.swift
 +++ b/App/Effects/Motion.swift
 @@ -1,4 +1,5 @@
@@ -8,7 +8,7 @@ index 802ac23..ed7b8b3 100644
  
  /// Shared motion tokens from the Bloom design system (see the Motion reference).
  /// Durations are seconds; easings are the documented cubic-beziers so the app
-@@ -112,6 +113,62 @@ struct EncircleOutline<Trigger: Equatable>: View {
+@@ -112,6 +113,64 @@ struct EncircleOutline<Trigger: Equatable>: View {
      }
  }
  
@@ -35,7 +35,8 @@ index 802ac23..ed7b8b3 100644
 +        (self.wait, self.sweep, self.rest) = (wait, sweep, rest)
 +        super.init(frame: .zero)
 +        isUserInteractionEnabled = false
-+        band.colors = [0, peak * 0.3, peak, peak * 0.3, 0].map { UIColor(white: 1, alpha: $0).cgColor }
++        let light: [Double] = [0, peak * 0.3, peak, peak * 0.3, 0]
++        band.colors = light.map { UIColor(white: 1, alpha: CGFloat($0)).cgColor }
 +        band.locations = [0, 0.38, 0.5, 0.62, 1]
 +        band.startPoint = CGPoint(x: 0, y: 0.5)
 +        band.endPoint = CGPoint(x: 1, y: 0.5)
@@ -58,7 +59,8 @@ index 802ac23..ed7b8b3 100644
 +
 +        let glide = CAKeyframeAnimation(keyPath: "position.x")
 +        glide.values = [start, start, end, end]
-+        glide.keyTimes = [0, wait / total, (wait + sweep) / total, 1].map { NSNumber(value: $0) }
++        let times: [Double] = [0, wait / total, (wait + sweep) / total, 1]
++        glide.keyTimes = times.map { NSNumber(value: $0) }
 +        let line = CAMediaTimingFunction(name: .linear)
 +        glide.timingFunctions = [line, CAMediaTimingFunction(controlPoints: 1 / 3, 0, 2 / 3, 1), line]
 +        glide.duration = total
@@ -71,7 +73,7 @@ index 802ac23..ed7b8b3 100644
  /// Discovery glint: the ambient glint→rest cycle, but with a per-control phase
  /// offset so a screen full of undiscovered controls twinkles one at a time
  /// instead of flashing in unison. Same feathered band as everything else —
-@@ -125,21 +182,9 @@ struct DiscoveryShimmer: View {
+@@ -125,21 +184,9 @@ struct DiscoveryShimmer: View {
          if reduceMotion {
              Color.clear
          } else {
@@ -96,7 +98,7 @@ index 802ac23..ed7b8b3 100644
          }
      }
  }
-@@ -232,18 +277,7 @@ struct AmbientShimmer: View {
+@@ -232,18 +279,7 @@ struct AmbientShimmer: View {
                      center: UnitPoint(x: 0.3, y: 0.25),
                      startRadius: 0, endRadius: 20
                  )
@@ -117,7 +119,7 @@ index 802ac23..ed7b8b3 100644
              .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
              .allowsHitTesting(false)
 diff --git a/App/Effects/Particles.swift b/App/Effects/Particles.swift
-index b5fac55..e24bc49 100644
+index b5fac55..6a33914 100644
 --- a/App/Effects/Particles.swift
 +++ b/App/Effects/Particles.swift
 @@ -1,4 +1,5 @@
@@ -126,7 +128,7 @@ index b5fac55..e24bc49 100644
  
  struct ParticleSpec {
      var seedTime: Double
-@@ -353,81 +354,113 @@ struct PetalRainView: View {
+@@ -353,81 +354,116 @@ struct PetalRainView: View {
  
  /// Ambient glitter dust: a handful of tiny gold/pink motes that twinkle and
  /// drift in the top band (behind the header) and along the bottom edge — the
@@ -234,7 +236,9 @@ index b5fac55..e24bc49 100644
 +        super.layoutSubviews()
 +        guard bounds.size != laidOut else { return }
 +        laidOut = bounds.size
-+        let times = (0...Self.steps).map { Double($0) / Double(Self.steps) }
++        let width = Double(bounds.width), height = Double(bounds.height)
++        let times: [Double] = (0...Self.steps).map { Double($0) / Double(Self.steps) }
++        let fade: [Double] = times.map { pow(sin($0 * Double.pi), 2) * 0.5 }
          let now = Date.timeIntervalSinceReferenceDate
 -        pool = (0..<Self.count).map { index in
 -            var rng = SeededGenerator(seed: index &* 5381 &+ 97)
@@ -255,11 +259,12 @@ index b5fac55..e24bc49 100644
 +        for (mote, spec) in zip(motes, pool) {
 +            // Twinkle in and out; drift up a touch and sway sideways.
 +            let twinkle = CAKeyframeAnimation(keyPath: "opacity")
-+            twinkle.values = times.map { pow(sin($0 * .pi), 2) * 0.5 }
++            twinkle.values = fade
 +            let drift = CAKeyframeAnimation(keyPath: "position")
-+            drift.values = times.map { t in
-+                NSValue(cgPoint: CGPoint(x: spec.x * bounds.width + sin(t * .pi * 2 + spec.rotation) * 6,
-+                                         y: spec.y * bounds.height - t * 14))
++            drift.values = times.map { (t: Double) -> NSValue in
++                let x: Double = spec.x * width + sin(t * Double.pi * 2 + spec.rotation) * 6
++                let y: Double = spec.y * height - t * 14
++                return NSValue(cgPoint: CGPoint(x: x, y: y))
 +            }
 +            let life = CAAnimationGroup()
 +            life.animations = [twinkle, drift]
