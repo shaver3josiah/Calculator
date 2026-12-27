@@ -1,0 +1,297 @@
+diff --git a/App/Effects/Motion.swift b/App/Effects/Motion.swift
+index 802ac23..ed7b8b3 100644
+--- a/App/Effects/Motion.swift
++++ b/App/Effects/Motion.swift
+@@ -1,4 +1,5 @@
+ import SwiftUI
++import UIKit
+ 
+ /// Shared motion tokens from the Bloom design system (see the Motion reference).
+ /// Durations are seconds; easings are the documented cubic-beziers so the app
+@@ -112,6 +113,62 @@ struct EncircleOutline<Trigger: Equatable>: View {
+     }
+ }
+ 
++/// The glint→rest loop behind `AmbientShimmer` and `DiscoveryShimmer`: `glossBand`'s
++/// light (same stops, half width, 18°), moved by Core Animation. As a repeating
++/// `keyframeAnimator` it made SwiftUI re-render every frame, resting or not, for as
++/// long as the screen was up; the render server loops this one with the app asleep.
++private struct GlintBand: UIViewRepresentable {
++    let peak: Double
++    let wait: Double
++    let sweep: Double
++    let rest: Double
++
++    func makeUIView(context: Context) -> GlintView { GlintView(peak: peak, wait: wait, sweep: sweep, rest: rest) }
++    func updateUIView(_ view: GlintView, context: Context) {}
++}
++
++private final class GlintView: UIView {
++    private let band = CAGradientLayer()
++    private let wait, sweep, rest: Double
++    private var laidOut = CGSize.zero
++
++    init(peak: Double, wait: Double, sweep: Double, rest: Double) {
++        (self.wait, self.sweep, self.rest) = (wait, sweep, rest)
++        super.init(frame: .zero)
++        isUserInteractionEnabled = false
++        band.colors = [0, peak * 0.3, peak, peak * 0.3, 0].map { UIColor(white: 1, alpha: $0).cgColor }
++        band.locations = [0, 0.38, 0.5, 0.62, 1]
++        band.startPoint = CGPoint(x: 0, y: 0.5)
++        band.endPoint = CGPoint(x: 1, y: 0.5)
++        layer.addSublayer(band)
++    }
++
++    required init?(coder: NSCoder) { fatalError("not used") }
++
++    override func layoutSubviews() {
++        super.layoutSubviews()
++        guard bounds.size != laidOut else { return }
++        laidOut = bounds.size
++        let w = bounds.width, start = w * (0.25 - 1.1), end = w * (0.25 + 1.1), total = wait + sweep + rest
++        CATransaction.begin()
++        CATransaction.setDisableActions(true)
++        band.bounds = CGRect(x: 0, y: 0, width: w * 0.5, height: bounds.height)
++        band.position = CGPoint(x: start, y: bounds.midY)
++        band.setAffineTransform(CGAffineTransform(rotationAngle: 18 * .pi / 180))
++        CATransaction.commit()
++
++        let glide = CAKeyframeAnimation(keyPath: "position.x")
++        glide.values = [start, start, end, end]
++        glide.keyTimes = [0, wait / total, (wait + sweep) / total, 1].map { NSNumber(value: $0) }
++        let line = CAMediaTimingFunction(name: .linear)
++        glide.timingFunctions = [line, CAMediaTimingFunction(controlPoints: 1 / 3, 0, 2 / 3, 1), line]
++        glide.duration = total
++        glide.repeatCount = .infinity
++        glide.isRemovedOnCompletion = false   // or it stops for good when she leaves the app and comes back
++        band.add(glide, forKey: "glint")
++    }
++}
++
+ /// Discovery glint: the ambient glint→rest cycle, but with a per-control phase
+ /// offset so a screen full of undiscovered controls twinkles one at a time
+ /// instead of flashing in unison. Same feathered band as everything else —
+@@ -125,21 +182,9 @@ struct DiscoveryShimmer: View {
+         if reduceMotion {
+             Color.clear
+         } else {
+-            GeometryReader { geo in
+-                glossBand(peak: 0.3, full: geo.size.width)
+-                    .keyframeAnimator(initialValue: CGFloat(-1.1), repeating: true) { view, x in
+-                        view.offset(x: x * geo.size.width)
+-                    } keyframes: { _ in
+-                        KeyframeTrack {
+-                            LinearKeyframe(CGFloat(-1.1), duration: 0.3 + phase * 2.9)
+-                            CubicKeyframe(CGFloat(1.1), duration: 1.0)
+-                            LinearKeyframe(CGFloat(1.1), duration: 2.4)
+-                            MoveKeyframe(CGFloat(-1.1))
+-                        }
+-                    }
+-            }
+-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+-            .allowsHitTesting(false)
++            GlintBand(peak: 0.3, wait: 0.3 + phase * 2.9, sweep: 1.0, rest: 2.4)
++                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
++                .allowsHitTesting(false)
+         }
+     }
+ }
+@@ -232,18 +277,7 @@ struct AmbientShimmer: View {
+                     center: UnitPoint(x: 0.3, y: 0.25),
+                     startRadius: 0, endRadius: 20
+                 )
+-                GeometryReader { geo in
+-                    glossBand(peak: 0.2, full: geo.size.width)
+-                        .keyframeAnimator(initialValue: CGFloat(-1.1), repeating: true) { view, x in
+-                            view.offset(x: x * geo.size.width)
+-                        } keyframes: { _ in
+-                            KeyframeTrack {
+-                                CubicKeyframe(1.1, duration: 1.1)
+-                                LinearKeyframe(1.1, duration: 3.9)
+-                                MoveKeyframe(-1.1)
+-                            }
+-                        }
+-                }
++                GlintBand(peak: 0.2, wait: 0, sweep: 1.1, rest: 3.9)
+             }
+             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+             .allowsHitTesting(false)
+diff --git a/App/Effects/Particles.swift b/App/Effects/Particles.swift
+index b5fac55..e24bc49 100644
+--- a/App/Effects/Particles.swift
++++ b/App/Effects/Particles.swift
+@@ -1,4 +1,5 @@
+ import SwiftUI
++import UIKit
+ 
+ struct ParticleSpec {
+     var seedTime: Double
+@@ -353,81 +354,113 @@ struct PetalRainView: View {
+ 
+ /// Ambient glitter dust: a handful of tiny gold/pink motes that twinkle and
+ /// drift in the top band (behind the header) and along the bottom edge — the
+-/// tasteful spots where no content lives. One Canvas at 30fps, mounted once in
+-/// RootView; deliberately far cheaper than the 120fps burst timelines above
+-/// (see PetalBurstView's note on main-thread churn). Gate behind
+-/// `theme.petalsOn`; reduce-motion renders nothing.
++/// tasteful spots where no content lives. Mounted once in RootView and never off,
++/// so the motes are Core Animation layers the render server loops by itself: as a
++/// 30fps TimelineView they kept the main thread awake the whole time the app was
++/// open. Gate behind `theme.petalsOn`; reduce-motion renders nothing.
+ struct GlitterDustView: View {
+     @Environment(ThemeStore.self) private var theme
+     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+ 
+-    private static let count = 14
+-    @State private var pool: [ParticleSpec] = []
+-
+     var body: some View {
+         if reduceMotion {
+             Color.clear
+         } else {
+-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+-                Canvas { ctx, size in
+-                    let now = context.date.timeIntervalSinceReferenceDate
+-                    for spec in pool {
+-                        let cycle = spec.lifetime
+-                        var t = ((now - spec.seedTime).truncatingRemainder(dividingBy: cycle)) / cycle
+-                        if t < 0 { t += 1 }
+-                        // Twinkle in and out; drift up a touch and sway sideways.
+-                        let alpha = pow(sin(t * .pi), 2) * 0.5
+-                        guard alpha > 0.02 else { continue }
+-                        let px = spec.x * size.width + sin(t * .pi * 2 + spec.rotation) * 6
+-                        let py = spec.y * size.height - t * 14
+-                        let token = spec.colorIndex % 3 == 0 ? "primary" : "flowerCenter"
+-                        drawMote(&ctx, spec: spec, x: px, y: py, alpha: alpha,
+-                                 color: theme.color(token), star: spec.colorIndex % 2 == 0)
+-                    }
+-                }
++            GlitterDust(pink: UIColor(theme.color("primary")), gold: UIColor(theme.color("flowerCenter")))
++                .allowsHitTesting(false)
++        }
++    }
++}
++
++private struct GlitterDust: UIViewRepresentable {
++    let pink: UIColor
++    let gold: UIColor
++
++    func makeUIView(context: Context) -> GlitterDustUIView { GlitterDustUIView() }
++    func updateUIView(_ view: GlitterDustUIView, context: Context) { view.tint(pink: pink, gold: gold) }
++}
++
++private final class GlitterDustUIView: UIView {
++    private static let count = 14
++    private static let steps = 24   // straight lines between these points of the sine curves
++    private let born = Date.timeIntervalSinceReferenceDate
++    private lazy var pool = (0..<Self.count).map { makeMote(index: $0, baseTime: born) }
++    private let motes = (0..<GlitterDustUIView.count).map { _ in CAShapeLayer() }
++    private var laidOut = CGSize.zero
++
++    override init(frame: CGRect) {
++        super.init(frame: frame)
++        isUserInteractionEnabled = false
++        for (mote, spec) in zip(motes, pool) {
++            let r = spec.size / 2
++            let path = CGMutablePath()
++            if spec.colorIndex % 2 == 0 {
++                // Thin four-point twinkle: two crossed slivers.
++                path.addEllipse(in: CGRect(x: -r, y: -r * 0.22, width: r * 2, height: r * 0.44))
++                path.addEllipse(in: CGRect(x: -r * 0.22, y: -r, width: r * 0.44, height: r * 2))
++            } else {
++                path.addEllipse(in: CGRect(x: -r * 0.6, y: -r * 0.6, width: r * 1.2, height: r * 1.2))
+             }
+-            .allowsHitTesting(false)
+-            .onAppear(perform: seed)
++            mote.path = path
++            mote.opacity = 0
++            layer.addSublayer(mote)
+         }
+     }
+ 
+-    private func drawMote(_ ctx: inout GraphicsContext, spec: ParticleSpec, x: Double, y: Double, alpha: Double, color: Color, star: Bool) {
+-        var layer = ctx
+-        layer.opacity = alpha
+-        layer.translateBy(x: x, y: y)
+-        let r = spec.size / 2
+-        if star {
+-            // Thin four-point twinkle: two crossed slivers.
+-            layer.fill(Path(ellipseIn: CGRect(x: -r, y: -r * 0.22, width: r * 2, height: r * 0.44)), with: .color(color))
+-            layer.fill(Path(ellipseIn: CGRect(x: -r * 0.22, y: -r, width: r * 0.44, height: r * 2)), with: .color(color))
+-        } else {
+-            layer.fill(Path(ellipseIn: CGRect(x: -r * 0.6, y: -r * 0.6, width: r * 1.2, height: r * 1.2)), with: .color(color))
++    required init?(coder: NSCoder) { fatalError("not used") }
++
++    func tint(pink: UIColor, gold: UIColor) {
++        for (mote, spec) in zip(motes, pool) {
++            mote.fillColor = (spec.colorIndex % 3 == 0 ? pink : gold).cgColor
+         }
+     }
+ 
+-    private func seed() {
+-        guard pool.isEmpty else { return }
++    override func layoutSubviews() {
++        super.layoutSubviews()
++        guard bounds.size != laidOut else { return }
++        laidOut = bounds.size
++        let times = (0...Self.steps).map { Double($0) / Double(Self.steps) }
+         let now = Date.timeIntervalSinceReferenceDate
+-        pool = (0..<Self.count).map { index in
+-            var rng = SeededGenerator(seed: index &* 5381 &+ 97)
+-            let topBand = index % 10 < 7   // most sparkle up by the header
+-            return ParticleSpec(
+-                seedTime: now - Double.random(in: 0...8, using: &rng),
+-                x: Double.random(in: 0.03...0.97, using: &rng),
+-                y: topBand ? Double.random(in: 0.015...0.14, using: &rng)
+-                           : Double.random(in: 0.87...0.965, using: &rng),
+-                vx: 0,
+-                vy: 0,
+-                rotation: Double.random(in: 0...(2 * .pi), using: &rng),
+-                rotationSpeed: 0,
+-                size: Double.random(in: 4...8, using: &rng),
+-                colorIndex: index,
+-                lifetime: Double.random(in: 4.5...8.5, using: &rng)
+-            )
++        for (mote, spec) in zip(motes, pool) {
++            // Twinkle in and out; drift up a touch and sway sideways.
++            let twinkle = CAKeyframeAnimation(keyPath: "opacity")
++            twinkle.values = times.map { pow(sin($0 * .pi), 2) * 0.5 }
++            let drift = CAKeyframeAnimation(keyPath: "position")
++            drift.values = times.map { t in
++                NSValue(cgPoint: CGPoint(x: spec.x * bounds.width + sin(t * .pi * 2 + spec.rotation) * 6,
++                                         y: spec.y * bounds.height - t * 14))
++            }
++            let life = CAAnimationGroup()
++            life.animations = [twinkle, drift]
++            for part in [twinkle, drift] { part.duration = spec.lifetime }
++            life.duration = spec.lifetime
++            life.repeatCount = .infinity
++            life.timeOffset = (now - spec.seedTime).truncatingRemainder(dividingBy: spec.lifetime)
++            life.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
++            life.isRemovedOnCompletion = false   // or it stops for good when she leaves the app and comes back
++            mote.add(life, forKey: "life")
+         }
+     }
+ }
+ 
++private func makeMote(index: Int, baseTime: Double) -> ParticleSpec {
++    var rng = SeededGenerator(seed: index &* 5381 &+ 97)
++    let topBand = index % 10 < 7   // most sparkle up by the header
++    return ParticleSpec(
++        seedTime: baseTime - Double.random(in: 0...8, using: &rng),
++        x: Double.random(in: 0.03...0.97, using: &rng),
++        y: topBand ? Double.random(in: 0.015...0.14, using: &rng)
++                   : Double.random(in: 0.87...0.965, using: &rng),
++        vx: 0,
++        vy: 0,
++        rotation: Double.random(in: 0...(2 * .pi), using: &rng),
++        rotationSpeed: 0,
++        size: Double.random(in: 4...8, using: &rng),
++        colorIndex: index,
++        lifetime: Double.random(in: 4.5...8.5, using: &rng)
++    )
++}
++
+ /// AC's sweep: the number she cleared drifts left, blurs, and breaks into a gust
+ /// of petals while the fresh "0" fades in behind it — wiping the slate reads as a
+ /// breath out, not a blink. Apply to the result row: `.clearSweep(...)`.

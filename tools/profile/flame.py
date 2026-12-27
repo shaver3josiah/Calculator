@@ -3,7 +3,10 @@ Waiting threads are dropped, so width = time spent actually working."""
 import html, json, re, sys
 
 LINE = re.compile(r"^([ +!:|]*)(\d+) (.+?)(?:  \(in ([^)]+)\).*)?$")
-WAIT = re.compile(r"mach_msg|workq_kernreturn|kevent|psynch_|semaphore_|ulock_wait|start_wqthread|nanosleep|__select|sigsuspend")
+WAIT = re.compile(r"mach_msg|workq_kernreturn|kevent|psynch_|semaphore_|ulock_wait|start_wqthread|nanosleep|semwait|__select|sigsuspend")
+
+# The test robot runs inside the app; its work is not hers.
+ROBOT = re.compile(r"XCT|XCUI|AXCore|AXRuntime|Accessibility")
 
 def parse(text):
     root = {"n": "all", "m": "", "v": 0, "c": []}
@@ -28,7 +31,7 @@ def work(node):
     own = 0 if WAIT.search(node["n"]) or node["n"].startswith(("Thread", "all")) \
         else max(node["v"] - sum(c["v"] for c in node["c"]), 0)
     merged = {}
-    for c in map(work, node["c"]):
+    for c in map(work, (c for c in node["c"] if not ROBOT.search(c["m"]))):
         if not c["v"]: continue
         k = (c["n"], c["m"])
         if k in merged: merge(merged[k], c)

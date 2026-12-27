@@ -10,6 +10,9 @@ jobs:
   profile:
     runs-on: macos-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { part: [idle, use] }
     steps:
       - uses: actions/checkout@v6
         with: { fetch-depth: 0 }
@@ -38,20 +41,25 @@ jobs:
           bash scripts/fetch_fonts.sh
           wait $b
           xcodegen generate
-      - name: Build (optimized, symbols kept)
+      - name: Build the release, then the release plus the fix
         run: |
-          set -o pipefail
-          xcodebuild build-for-testing -project Bloom.xcodeproj -scheme Bloom -configuration Release \
-            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
-            ENABLE_TESTABILITY=YES COPY_PHASE_STRIP=NO STRIP_INSTALLED_PRODUCT=NO DEBUG_INFORMATION_FORMAT=dwarf \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | grep -E "error|warning: unre|BUILD|TEST" 
+          set -eo pipefail
+          build() {
+            xcodebuild build-for-testing -project Bloom.xcodeproj -scheme Bloom -configuration Release \
+              -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+              ENABLE_TESTABILITY=YES COPY_PHASE_STRIP=NO STRIP_INSTALLED_PRODUCT=NO DEBUG_INFORMATION_FORMAT=dwarf \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | grep -E "error:|BUILD"
+            cp -cR "$RUNNER_TEMP/dd/Build/Products" "$RUNNER_TEMP/$1"
+          }
+          build before
+          git apply tools/profile/fix.patch
+          build after
       - name: Measure
         run: |
           xcrun simctl bootstatus "$UDID" -b
-          sleep 20   # a fresh simulator is busy with its own chores
-          bash tools/profile/profile.sh "$UDID" "$RUNNER_TEMP/dd" "$TAG"
+          bash tools/profile/profile.sh ${{ matrix.part }} "$UDID" "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: flame
+          name: flame-${{ matrix.part }}
           path: /tmp/bloom-prof
