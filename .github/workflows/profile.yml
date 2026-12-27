@@ -1,0 +1,57 @@
+# Throwaway: measures the app on a Mac. Never merge this branch.
+name: profile
+on:
+  push:
+    branches: ["profile/**"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  profile:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with: { fetch-depth: 0 }
+      # Always measure what is really on her phone: the newest v* tag whose release run succeeded.
+      - name: Use the latest release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          set -eo pipefail
+          tag=$(gh run list --workflow release.yml --event push --status success -L 50 --json headBranch -q '.[].headBranch' | grep '^v' | sort -V | tail -1)
+          [ -n "$tag" ] || { echo "::error::no successful release found"; exit 1; }
+          git rm -rq App Packages project.yml scripts
+          git checkout "$tag" -- App Packages project.yml scripts
+          git diff --quiet "$tag" -- App Packages project.yml
+          echo "::notice::Measuring release $tag"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: Prepare project and simulator
+        run: |
+          set -e
+          latest=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|rc|release[_ ]candidate' | sort -V | tail -1)
+          sudo xcode-select -s "$latest/Contents/Developer"
+          runtime=$(xcrun simctl list runtimes available -j | python3 -c "import json,sys;print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if 'iOS' in r['name']][-1])")
+          udid=$(xcrun simctl create "Prof iPhone" com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime")
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          brew install xcodegen & b=$!
+          bash scripts/fetch_fonts.sh
+          wait $b
+          xcodegen generate
+      - name: Build (optimized, symbols kept)
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Bloom.xcodeproj -scheme Bloom -configuration Release \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+            ENABLE_TESTABILITY=YES COPY_PHASE_STRIP=NO STRIP_INSTALLED_PRODUCT=NO DEBUG_INFORMATION_FORMAT=dwarf \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | grep -E "error|warning: unre|BUILD|TEST" 
+      - name: Measure
+        run: |
+          xcrun simctl bootstatus "$UDID" -b
+          sleep 20   # a fresh simulator is busy with its own chores
+          bash tools/profile/profile.sh "$UDID" "$RUNNER_TEMP/dd" "$TAG"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flame
+          path: /tmp/bloom-prof
