@@ -56,7 +56,7 @@ struct ThemeEditorView: View {
     // moon off → right back to the light palette she had.
     private var darkModeRow: some View {
         Toggle(isOn: Binding(get: { themeStore.darkModeOn }, set: { themeStore.darkModeOn = $0 })) {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: themeStore.isDark ? "moon.stars.fill" : "moon")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(themeStore.color(themeStore.isDark ? "flowerCenter" : "primaryStrong"))

@@ -144,6 +144,7 @@ private struct DaySlot: ViewModifier {
                                      name: dishes.map { DinnerFormat.name($0, kitchen.savedRecipes) }.joined(separator: ", ")) {
                         dinners.lift(.dinner(day: day))
                     }
+                    .accessibilityHidden(true)
                 }
             }
             .contentShape(Rectangle())
@@ -458,6 +459,7 @@ struct DishPills: View {
                             LeftOfFingerDrag(icon: DishBook.icon(for: dish.name), name: dish.name) {
                                 dinners.lift(.dish(dish))
                             }
+                            .accessibilityHidden(true)
                         }
                         .contentShape(Capsule())
                         .onTapGesture { onTap(dish) }

@@ -14,7 +14,7 @@ final class DinnerUITests: XCTestCase {
 
     private func button(_ text: String) -> XCUIElement {
         let match = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        XCTAssertTrue(match.waitForExistence(timeout: 10), "no button saying \(text)")
+        XCTAssertTrue(match.waitForExistence(timeout: 10), "no button saying \(text) among \(app.buttons.allElementsBoundByIndex.map(\.label))")
         return match
     }
 

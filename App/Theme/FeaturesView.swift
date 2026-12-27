@@ -25,7 +25,7 @@ enum Feature: String, CaseIterable {
 
     var detail: String {
         switch self {
-        case .whiteboard: return "Check dinners off a photo of the menu"
+        case .whiteboard: return "Check off a photo of the menu"
         case .convert: return "Cups, spoons and grams"
         case .visualize: return "See a recipe laid out on the counter"
         case .proj: return "Watch savings grow"

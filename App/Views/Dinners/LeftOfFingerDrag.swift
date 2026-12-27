@@ -13,6 +13,7 @@ struct LeftOfFingerDrag: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
+        view.accessibilityElementsHidden = true   // the day or dish beneath speaks for itself
         let drag = UIDragInteraction(delegate: context.coordinator)
         drag.isEnabled = true
         view.addInteraction(drag)
