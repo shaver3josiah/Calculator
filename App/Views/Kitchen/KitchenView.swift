@@ -18,7 +18,9 @@ struct KitchenView: View {
                 .onChange(of: dinners.reveal) { _, target in
                     Task { @MainActor in
                         // Switching to Month asks for a day that isn't laid out yet.
-                        try? await Task.sleep(for: .milliseconds(60))
+                        // A day she tapped waits for the dishes to finish rising, or
+                        // they come up over the very day she is choosing for.
+                        try? await Task.sleep(for: .milliseconds(dinners.waiting == nil ? 60 : 450))
                         withAnimation(reduceMotion || !theme.motionEnabled ? nil : .easeInOut(duration: 0.3)) {
                             scroller.scrollTo(dinners.mode.row(target.day))
                         }

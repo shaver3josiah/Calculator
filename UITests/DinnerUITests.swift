@@ -135,6 +135,8 @@ final class DinnerUITests: XCTestCase {
             let box = app.textFields[field]
             XCTAssertTrue(box.waitForExistence(timeout: 5), field)
             box.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), field)
+            Thread.sleep(forTimeInterval: 0.6)   // the keyboard swaps between boxes; let it land
             box.typeText(text)
             app.buttons["Done"].firstMatch.tap()   // the next box may sit under the keyboard
         }
@@ -170,16 +172,18 @@ final class DinnerUITests: XCTestCase {
     }
 
     /// The new way in: tap an empty day, the dishes come up, tap one, done.
-    func testTapADayThenADish() {
+    func testTapADayThenADish() throws {
         dishes(out: false)
         XCTAssertFalse(app.buttons["Burgers"].exists)
-        let empty = button("nothing planned")
+        // The lowest empty day: the one the rising dishes would cover.
+        let empty = try XCTUnwrap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'nothing planned'")).allElementsBoundByIndex.last)
         let label = empty.label.replacingOccurrences(of: "nothing planned", with: "")
         empty.tap()
-        XCTAssertTrue(dish("Burgers").isHittable)
+        XCTAssertTrue(dish("Burgers").exists)   // may be along the strip, past the edge
+        shot("27-day-waiting")
+        XCTAssertLessThanOrEqual(dish("Burgers").frame.maxY, app.buttons["tab-kitchen"].frame.minY + 1)
         XCTAssertTrue(app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Dinner for'")).firstMatch.exists)
         XCTAssertLessThanOrEqual(button(label).frame.maxY, button("Hide dishes").frame.minY + 1, "the day she tapped stays in view")
-        shot("27-day-waiting")
         // Changing her mind puts it all away; a second try plans it.
         button(label).tap()
         XCTAssertTrue(app.buttons["Show dishes"].waitForExistence(timeout: 5))
