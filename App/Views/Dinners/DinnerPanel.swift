@@ -188,14 +188,13 @@ private struct DaySlot: ViewModifier {
         if place(dish) { withAnimation(BloomMotion.springSoft) { dinners.picked = nil } }
     }
 
-    private func drop(_ item: DinnerDrag) -> Bool {
+    private func drop(_ item: DinnerDrag) {
         switch item {
         case .dish(let dish):
-            return place(dish)
+            _ = place(dish)
         case .dinner(let from):
             let result = withAnimation(BloomMotion.springSoft) { dinners.move(from: from, to: day) }
             if result != .unchanged { sound.play("success") }
-            return result != .unchanged
         }
     }
 
@@ -210,7 +209,7 @@ private struct DayDrop: DropDelegate {
     let day: String
     let dinners: DinnerStore
     @Binding var targeted: Bool
-    let take: (DinnerDrag) -> Bool
+    let take: (DinnerDrag) -> Void
 
     func validateDrop(info: DropInfo) -> Bool { dinners.dragging != nil }
 
@@ -228,8 +227,13 @@ private struct DayDrop: DropDelegate {
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
 
     func performDrop(info: DropInfo) -> Bool {
+        let welcome = dinners.canTake(on: day)
         targeted = false
-        return dinners.takeDrop().map(take) ?? false
+        guard let item = dinners.takeDrop() else { return false }
+        // Once iOS has let go of the drag. Changed in the middle of it, a day could
+        // show its new dinner while VoiceOver still read out the old one.
+        DispatchQueue.main.async { take(item) }
+        return welcome
     }
 }
 

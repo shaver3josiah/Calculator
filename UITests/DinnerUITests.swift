@@ -174,22 +174,31 @@ final class DinnerUITests: XCTestCase {
     /// The new way in: tap an empty day, the dishes come up, tap one, done.
     func testTapADayThenADish() throws {
         dishes(out: false)
-        XCTAssertFalse(app.buttons["Burgers"].exists)
+        XCTAssertFalse(app.buttons["Tacos"].exists)
         // The lowest empty day: the one the rising dishes would cover.
         let empty = try XCTUnwrap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'nothing planned'")).allElementsBoundByIndex.last)
         let label = empty.label.replacingOccurrences(of: "nothing planned", with: "")
-        empty.tap()
-        XCTAssertTrue(dish("Burgers").exists)   // may be along the strip, past the edge
+        for _ in 1...3 where button(label).frame.maxY > button("Show dishes").frame.minY {
+            app.swipeUp()   // she can't tap what the search bar covers either
+        }
+        button(label).tap()
+        // The first dish on the strip: the others may be past its edge.
+        XCTAssertTrue(dish("Tacos").waitForExistence(timeout: 5))
         shot("27-day-waiting")
-        XCTAssertLessThanOrEqual(dish("Burgers").frame.maxY, app.buttons["tab-kitchen"].frame.minY + 1)
+        let names = ["Tacos", "Spaghetti", "Rice", "Nachos", "Pizza", "Meatloaf", "Burgers"]
+        let choice = try XCTUnwrap(names.first { name in
+            let pill = app.buttons[name].firstMatch
+            return pill.exists && pill.frame.minX >= 0 && pill.frame.maxX < app.frame.width - 30
+        })
+        XCTAssertLessThanOrEqual(dish(choice).frame.maxY, app.buttons["tab-kitchen"].frame.minY + 1)
         XCTAssertTrue(app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Dinner for' OR placeholderValue BEGINSWITH 'Dinner for'")).firstMatch.exists)
         XCTAssertLessThanOrEqual(button(label).frame.maxY, button("Hide dishes").frame.minY + 1, "the day she tapped stays in view")
         // Changing her mind puts it all away; a second try plans it.
         button(label).tap()
         XCTAssertTrue(app.buttons["Show dishes"].waitForExistence(timeout: 5))
         button(label).tap()
-        dish("Burgers").tap()
-        XCTAssertTrue(button(label + "Burgers").exists)
+        dish(choice).tap()
+        XCTAssertTrue(button(label + choice).exists)
         XCTAssertTrue(app.buttons["Show dishes"].waitForExistence(timeout: 5), "and the dishes tuck away again")
         shot("28-tonight")
     }
@@ -300,10 +309,15 @@ final class DinnerUITests: XCTestCase {
         XCTAssertTrue(button(", Spaghetti").exists)
 
         // Drag one dinner onto the other: they trade places, neither is lost.
-        let tacosDay = button(", Tacos").label.replacingOccurrences(of: ", Tacos", with: "")
-        drag(button(", Tacos"), to: button(", Spaghetti"))
-        XCTAssertTrue(button(tacosDay + ", Spaghetti").exists)
-        XCTAssertTrue(button(", Tacos").exists)
+        // Back and forth, because a day once kept its old name only now and then.
+        var tacos = button(", Tacos").label.replacingOccurrences(of: ", Tacos", with: "")
+        var spaghetti = button(", Spaghetti").label.replacingOccurrences(of: ", Spaghetti", with: "")
+        for _ in 1...4 {
+            drag(button(tacos + ", Tacos"), to: button(spaghetti + ", Spaghetti"))
+            swap(&tacos, &spaghetti)
+            XCTAssertTrue(button(tacos + ", Tacos").exists)
+            XCTAssertTrue(button(spaghetti + ", Spaghetti").exists)
+        }
         shot("3-week-dragged")
     }
 
