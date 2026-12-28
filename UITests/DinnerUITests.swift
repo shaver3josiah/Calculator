@@ -53,7 +53,7 @@ final class DinnerUITests: XCTestCase {
 
     /// A drop only counts once the finger has settled over the target.
     private func drag(_ from: XCUIElement, to: XCUIElement) {
-        from.press(forDuration: 1.2, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 4)
+        from.press(forDuration: 2, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 4)
     }
 
     private func shot(_ name: String) {

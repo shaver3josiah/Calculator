@@ -164,12 +164,20 @@ private struct DaySlot: ViewModifier {
                 if let onDayBox, dinners.picked == nil, point.x < WeekMenu.boxEdge { onDayBox() } else { tap() }
             }
             .onDrop(of: [.plainText], delegate: DayDrop(day: day, dinners: dinners, targeted: $targeted, take: drop))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(DinnerFormat.day(day) + ", "
-                                + (dishes.isEmpty ? "nothing planned" : dishes.map(\.name).joined(separator: ", ")))
-            .accessibilityValue(DinnerFormat.summary(dishes, kitchen.savedRecipes).joined(separator: ", "))
-            .accessibilityAddTraits(dinners.waiting == day ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction { tap() }
+            .accessibilityHidden(true)
+            // What VoiceOver reads, made afresh after each drop: SwiftUI can miss a
+            // change made during a drag, and the day would go on naming its old dinner.
+            .background {
+                Color.clear
+                    .accessibilityElement()
+                    .accessibilityLabel(DinnerFormat.day(day) + ", "
+                                        + (dishes.isEmpty ? "nothing planned" : dishes.map(\.name).joined(separator: ", ")))
+                    .accessibilityValue(DinnerFormat.summary(dishes, kitchen.savedRecipes).joined(separator: ", "))
+                    .accessibilityAddTraits(dinners.waiting == day ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { tap() }
+                    .id(dinners.settled)
+                    .transition(.identity)
+            }
     }
 
     private func tap() {
@@ -230,9 +238,9 @@ private struct DayDrop: DropDelegate {
         let welcome = dinners.canTake(on: day)
         targeted = false
         guard let item = dinners.takeDrop() else { return false }
-        // Once iOS has let go of the drag. Changed in the middle of it, a day could
-        // show its new dinner while VoiceOver still read out the old one.
-        DispatchQueue.main.async { take(item) }
+        take(item)
+        // Once the drop has finished animating.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { dinners.settled += 1 }
         return welcome
     }
 }

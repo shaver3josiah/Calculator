@@ -83,6 +83,8 @@ final class DinnerStore {
     /// Per day, so a second refusal elsewhere never re-shakes the first one.
     private(set) var refusals: [String: Int] = [:]
     private(set) var placements = 0
+    /// Counts finished drops, so each day can refresh what VoiceOver reads.
+    var settled = 0
     /// Kept, not worked out on the fly, so the screen redraws when it changes.
     private(set) var today = DinnerCalendar.key(Date())
 
