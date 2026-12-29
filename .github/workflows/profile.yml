@@ -53,15 +53,23 @@ jobs:
             cp -cR "$RUNNER_TEMP/dd/Build/Products" "$RUNNER_TEMP/builds/$1"
           }
           build before
-          for v in ${{ matrix.part == 'idle' && 'canvas layers' || 'layers' }}; do
-            git checkout "$TAG" -- App
-            git apply "tools/profile/$v.patch"
-            build $v
-          done
+          git apply tools/profile/rest.patch
+          build rest
       - name: Measure
         run: |
           xcrun simctl bootstatus "$UDID" -b
           bash tools/profile/profile.sh ${{ matrix.part }} "$UDID" "$RUNNER_TEMP/builds"
+      - name: Does it also build on the unreleased version
+        if: ${{ !cancelled() && matrix.part == 'use' }}
+        run: |
+          set -eo pipefail
+          git rm -rqf App Packages project.yml scripts
+          git checkout origin/kitchen-simple -- App Packages project.yml scripts
+          git apply tools/profile/rest.patch
+          bash scripts/fetch_fonts.sh
+          xcodegen generate
+          xcodebuild build -project Bloom.xcodeproj -scheme Bloom -configuration Release -destination "id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd2" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO | grep -E "error:|BUILD"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

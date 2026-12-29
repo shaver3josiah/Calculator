@@ -21,10 +21,10 @@ install() { # build petals shimmer
   echo "{\"motion\":true,\"petals\":$2,\"shimmer\":$3,\"seenTabs\":[\"calc\",\"proj\",\"lists\",\"kitchen\",\"tools\",\"budget\",\"music\"],\"discovered\":[]}" > "$data/bloom_motion.json"
 }
 
-idle() { # label build petals shimmer
+idle() { # label build petals shimmer seconds-before-reading
   install "$2" "$3" "$4"
   xcrun simctl launch "$udid" $id >/dev/null
-  sleep 14                       # past the splash and the 10s wait before controls glint
+  sleep "$5"                     # 14: everything playing. 45: the resting version is at rest
   python3 "$here/cpu.py" "$1" 12 | tee -a "$out/result.txt"
 }
 shots() { for i in 0 1 2 3 4 5 6 7 8 9; do xcrun simctl io "$udid" screenshot "$out/$1-$i.png" >/dev/null 2>&1; done; }
@@ -32,26 +32,24 @@ shots() { for i in 0 1 2 3 4 5 6 7 8 9; do xcrun simctl io "$udid" screenshot "$
 if [ "$part" = idle ]; then
   sudo mdutil -a -i off >/dev/null 2>&1 || true   # Spotlight indexing drowns the reading
   for round in 1 2 3; do
-    for v in before canvas layers; do
-      idle "$v-$round" $v true true
-      [ $round = 1 ] && shots $v
+    for v in before rest; do
+      idle "$v-$round" $v true true 45
       [ $round = 3 ] && flame "$v-idle" 20 "$v, sitting still"
     done
   done
-  idle before-glint-only before false true
-  idle layers-glint-only layers false true
-  idle before-no-effects before false false
+  for v in before rest; do idle "$v-playing" $v true true 14; done
+  idle before-no-effects before false false 45
 else
-  for t in "keys testKeys tapping_keys" "tabs testTabs switching_tabs"; do
-    for v in before layers; do
-      set -- $t
-      install $v true true; rm -f "$out/go-$1"
-      xcodebuild test-without-building -xctestrun "$(ls "$builds/$v"/*.xctestrun | head -1)" -destination "id=$udid" \
-        -only-testing:"BloomUITests/ProfileUITests/$2" > "$out/$v-$1.log" 2>&1 & job=$!
-      until [ -e "$out/go-$1" ]; do kill -0 $job 2>/dev/null || { tail -40 "$out/$v-$1.log"; exit 1; }; sleep 0.3; done
-      flame "$v-$1" 12 "$v, ${3/_/ }"
-      wait $job || { tail -40 "$out/$v-$1.log"; exit 1; }
-      echo "USE $v $1: $(cat "$out/steps-$1") steps" | tee -a "$out/result.txt"
+  for v in before rest; do
+    install $v true true; rm -f "$out"/go-*
+    mkdir -p "$out/shots"
+    xcodebuild test-without-building -xctestrun "$(ls "$builds/$v"/*.xctestrun | head -1)" -destination "id=$udid" \
+      -only-testing:"BloomUITests/ProfileUITests/testPages" > "$out/$v-pages.log" 2>&1 & job=$!
+    for spot in launch tab; do
+      until [ -e "$out/go-$spot" ]; do kill -0 $job 2>/dev/null || { tail -40 "$out/$v-pages.log"; exit 1; }; sleep 0.3; done
+      python3 "$here/cpu.py" "$v-45s-after-$spot" 12 | tee -a "$out/result.txt"
     done
+    wait $job || { tail -40 "$out/$v-pages.log"; exit 1; }
+    mv "$out/shots" "$out/$v-shots"
   done
 fi
