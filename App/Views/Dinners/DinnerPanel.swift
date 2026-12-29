@@ -164,19 +164,14 @@ private struct DaySlot: ViewModifier {
                 if let onDayBox, dinners.picked == nil, point.x < WeekMenu.boxEdge { onDayBox() } else { tap() }
             }
             .onDrop(of: [.plainText], delegate: DayDrop(day: day, dinners: dinners, targeted: $targeted, take: drop))
-            .accessibilityHidden(true)
             // What VoiceOver reads, made afresh after each drop: SwiftUI can miss a
             // change made during a drag, and the day would go on naming its old dinner.
-            .background {
-                Color.clear
-                    .accessibilityElement()
-                    .accessibilityLabel(DinnerFormat.day(day) + ", "
-                                        + (dishes.isEmpty ? "nothing planned" : dishes.map(\.name).joined(separator: ", ")))
+            .accessibilityRepresentation {
+                Button(DinnerFormat.day(day) + ", "
+                       + (dishes.isEmpty ? "nothing planned" : dishes.map(\.name).joined(separator: ", "))) { tap() }
                     .accessibilityValue(DinnerFormat.summary(dishes, kitchen.savedRecipes).joined(separator: ", "))
-                    .accessibilityAddTraits(dinners.waiting == day ? [.isButton, .isSelected] : .isButton)
-                    .accessibilityAction { tap() }
+                    .accessibilityAddTraits(dinners.waiting == day ? .isSelected : [])
                     .id(dinners.settled)
-                    .transition(.identity)
             }
     }
 

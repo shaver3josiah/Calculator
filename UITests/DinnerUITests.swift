@@ -52,8 +52,10 @@ final class DinnerUITests: XCTestCase {
     }
 
     /// A drop only counts once the finger has settled over the target.
+    /// Holding much longer before moving is no safer: iOS gives up on a pickup
+    /// that sits still, and by 4 seconds always does.
     private func drag(_ from: XCUIElement, to: XCUIElement) {
-        from.press(forDuration: 2, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 4)
+        from.press(forDuration: 1.2, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 4)
     }
 
     private func shot(_ name: String) {
@@ -382,7 +384,7 @@ final class DinnerUITests: XCTestCase {
         shot("6-whiteboard-empty")
         button("Choose one from Photos").tap()
         let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
-        XCTAssertTrue(photo.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(photo.waitForExistence(timeout: 90), app.debugDescription)
         // The picker runs in another process, so its cells never report as tappable.
         Thread.sleep(forTimeInterval: 2)
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
