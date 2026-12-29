@@ -266,14 +266,14 @@ index 6106a13..a89430b 100644
              }
          }
 diff --git a/App/Views/Root/RootView.swift b/App/Views/Root/RootView.swift
-index 740f757..f313f7d 100644
+index 740f757..e6f32c1 100644
 --- a/App/Views/Root/RootView.swift
 +++ b/App/Views/Root/RootView.swift
-@@ -83,6 +83,7 @@ struct RootView: View {
-             SoundStudioView()
+@@ -68,6 +68,7 @@ struct RootView: View {
+         .onChange(of: projectionStore.jumpToGrowEpoch) { _, _ in
+             switchTab(.proj)
          }
-         .modifier(DinnerPresentations())
 +        .environment(\.openPage, selectedTab)
-     }
- 
-     /// Dinners has its own X and a return key, and the bar would float over her days.
+         // Hoisted out of the two orientation branches: when `landscape` flips,
+         // that whole subtree is rebuilt, and a sheet presented from inside it
+         // gets torn down mid-flip (SwiftUI writes false back to the binding).
