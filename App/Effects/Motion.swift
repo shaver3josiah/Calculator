@@ -7,6 +7,8 @@ enum BloomMotion {
     static let outlineDraw: Double = 0.72
     static let panelGlide: Double = 0.56
     static let shimmerHalf: Double = 1.7   // 3.4s breathe loop (autoreverses)
+    static let glintCount = 3              // idle sweeps per page, then still
+    static let dustPlay: Double = 12       // seconds of sparkle per page, then gone
 
     /// Panel glide — expo-out, cubic-bezier(.16,1,.3,1).
     static let glide = Animation.timingCurve(0.16, 1, 0.3, 1, duration: panelGlide)
@@ -112,10 +114,48 @@ struct EncircleOutline<Trigger: Equatable>: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The tab she is on. Idle effects play again each time it changes.
+    @Entry var openPage: BloomTab?
+}
+
+/// `glossBand` swept across a few times, then nothing. A repeating
+/// `keyframeAnimator` redraws every frame even while the band is parked, for as
+/// long as the page is open; this one only runs during a sweep.
+private struct GlintSweeps: View {
+    let peak: Double
+    var wait: Double = 0
+    let sweep: Double
+    let rest: Double
+    @State private var sweeps = 0
+
+    var body: some View {
+        GeometryReader { geo in
+            glossBand(peak: peak, full: geo.size.width)
+                .keyframeAnimator(initialValue: CGFloat(-1.1), trigger: sweeps) { view, x in
+                    view.offset(x: x * geo.size.width)
+                } keyframes: { _ in
+                    KeyframeTrack {
+                        MoveKeyframe(CGFloat(-1.1))
+                        CubicKeyframe(CGFloat(1.1), duration: sweep)
+                    }
+                }
+        }
+        .task {
+            for _ in 0..<BloomMotion.glintCount {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                sweeps += 1
+                try? await Task.sleep(for: .seconds(sweep + rest))
+            }
+        }
+    }
+}
+
 /// Discovery glint: the ambient glint→rest cycle, but with a per-control phase
 /// offset so a screen full of undiscovered controls twinkles one at a time
 /// instead of flashing in unison. Same feathered band as everything else —
-/// single sweep then a long rest, never a breathing pulse. Reduce-motion safe.
+/// a few single sweeps, then it stays still. Reduce-motion safe.
 struct DiscoveryShimmer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var cornerRadius: CGFloat = 12
@@ -125,21 +165,9 @@ struct DiscoveryShimmer: View {
         if reduceMotion {
             Color.clear
         } else {
-            GeometryReader { geo in
-                glossBand(peak: 0.3, full: geo.size.width)
-                    .keyframeAnimator(initialValue: CGFloat(-1.1), repeating: true) { view, x in
-                        view.offset(x: x * geo.size.width)
-                    } keyframes: { _ in
-                        KeyframeTrack {
-                            LinearKeyframe(CGFloat(-1.1), duration: 0.3 + phase * 2.9)
-                            CubicKeyframe(CGFloat(1.1), duration: 1.0)
-                            LinearKeyframe(CGFloat(1.1), duration: 2.4)
-                            MoveKeyframe(CGFloat(-1.1))
-                        }
-                    }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .allowsHitTesting(false)
+            GlintSweeps(peak: 0.3, wait: 0.3 + phase * 2.9, sweep: 1.0, rest: 2.4)
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .allowsHitTesting(false)
         }
     }
 }
@@ -148,10 +176,11 @@ struct DiscoveryShimmer: View {
 /// been tapped once (ever — persisted via ThemeStore.discover). Attach to any
 /// Button/tappable; the simultaneous tap marks it discovered without stealing
 /// the button's own action. Gated behind `theme.shimmerOn`, and the glinting
-/// only *begins* after the control has been on screen for ~10s — the screen
-/// stays calm while she's actively using it, then untried things twinkle.
+/// only *begins* ~10s after she opens a page — the screen stays calm while she's
+/// actively using it, then untried things twinkle a few times and rest.
 private struct DiscoverableModifier: ViewModifier {
     @Environment(ThemeStore.self) private var theme
+    @Environment(\.openPage) private var openPage
     let id: String
     var cornerRadius: CGFloat
 
@@ -169,8 +198,9 @@ private struct DiscoverableModifier: ViewModifier {
             .simultaneousGesture(TapGesture().onEnded {
                 withAnimation(.easeOut(duration: 0.4)) { theme.discover(id) }
             })
-            .task {
-                guard theme.isUndiscovered(id), !armed else { return }
+            .task(id: openPage) {
+                armed = false
+                guard theme.isUndiscovered(id) else { return }
                 try? await Task.sleep(for: .seconds(Self.armDelay))
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeIn(duration: 0.6)) { armed = true }
@@ -210,7 +240,8 @@ struct TactilePressStyle: ButtonStyle {
 /// Ambient "jewel glint" for the single hero CTA (the `=` key). Deliberately a
 /// low-contrast directional gloss that eases once across — slow in, quick through
 /// the middle, soft out — then parks off-screen and rests ~3.9s before the next
-/// glint. It is NOT a looping opacity/breathe pulse (the AI-slop "breathing CTA"
+/// glint, and after a few it stays still.
+/// It is NOT a looping opacity/breathe pulse (the AI-slop "breathing CTA"
 /// fingerprint): each cycle is a single glint→rest, never a continuous shimmer.
 /// The band itself is feathered (soft shoulders, peak white ≤0.2) so it reads as
 /// light on a surface, and a static top-left specular dot gives the key material
@@ -232,18 +263,7 @@ struct AmbientShimmer: View {
                     center: UnitPoint(x: 0.3, y: 0.25),
                     startRadius: 0, endRadius: 20
                 )
-                GeometryReader { geo in
-                    glossBand(peak: 0.2, full: geo.size.width)
-                        .keyframeAnimator(initialValue: CGFloat(-1.1), repeating: true) { view, x in
-                            view.offset(x: x * geo.size.width)
-                        } keyframes: { _ in
-                            KeyframeTrack {
-                                CubicKeyframe(1.1, duration: 1.1)
-                                LinearKeyframe(1.1, duration: 3.9)
-                                MoveKeyframe(-1.1)
-                            }
-                        }
-                }
+                GlintSweeps(peak: 0.2, sweep: 1.1, rest: 3.9)
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
             .allowsHitTesting(false)

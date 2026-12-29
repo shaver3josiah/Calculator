@@ -354,40 +354,46 @@ struct PetalRainView: View {
 /// Ambient glitter dust: a handful of tiny gold/pink motes that twinkle and
 /// drift in the top band (behind the header) and along the bottom edge — the
 /// tasteful spots where no content lives. One Canvas at 30fps, mounted once in
-/// RootView; deliberately far cheaper than the 120fps burst timelines above
-/// (see PetalBurstView's note on main-thread churn). Gate behind
+/// RootView. It plays for a moment on each page, fades, and unmounts, so a page
+/// left open costs nothing. Gate behind
 /// `theme.petalsOn`; reduce-motion renders nothing.
 struct GlitterDustView: View {
     @Environment(ThemeStore.self) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private static let count = 14
-    @State private var pool: [ParticleSpec] = []
+    @Environment(\.openPage) private var openPage
+    @State private var playing = false
 
     var body: some View {
-        if reduceMotion {
-            Color.clear
-        } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
-                Canvas { ctx, size in
-                    let now = context.date.timeIntervalSinceReferenceDate
-                    for spec in pool {
-                        let cycle = spec.lifetime
-                        var t = ((now - spec.seedTime).truncatingRemainder(dividingBy: cycle)) / cycle
-                        if t < 0 { t += 1 }
-                        // Twinkle in and out; drift up a touch and sway sideways.
-                        let alpha = pow(sin(t * .pi), 2) * 0.5
-                        guard alpha > 0.02 else { continue }
-                        let px = spec.x * size.width + sin(t * .pi * 2 + spec.rotation) * 6
-                        let py = spec.y * size.height - t * 14
-                        let token = spec.colorIndex % 3 == 0 ? "primary" : "flowerCenter"
-                        drawMote(&ctx, spec: spec, x: px, y: py, alpha: alpha,
-                                 color: theme.color(token), star: spec.colorIndex % 2 == 0)
-                    }
+        ZStack {
+            if playing && !reduceMotion { dust.transition(.opacity) }
+        }
+        .allowsHitTesting(false)
+        .task(id: openPage) {
+            withAnimation(.easeIn(duration: 0.6)) { playing = true }
+            try? await Task.sleep(for: .seconds(BloomMotion.dustPlay))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 1.5)) { playing = false }
+        }
+    }
+
+    private var dust: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            Canvas { ctx, size in
+                let now = context.date.timeIntervalSinceReferenceDate
+                for spec in Self.motes {
+                    let cycle = spec.lifetime
+                    var t = ((now - spec.seedTime).truncatingRemainder(dividingBy: cycle)) / cycle
+                    if t < 0 { t += 1 }
+                    // Twinkle in and out; drift up a touch and sway sideways.
+                    let alpha = pow(sin(t * .pi), 2) * 0.5
+                    guard alpha > 0.02 else { continue }
+                    let px = spec.x * size.width + sin(t * .pi * 2 + spec.rotation) * 6
+                    let py = spec.y * size.height - t * 14
+                    let token = spec.colorIndex % 3 == 0 ? "primary" : "flowerCenter"
+                    drawMote(&ctx, spec: spec, x: px, y: py, alpha: alpha,
+                             color: theme.color(token), star: spec.colorIndex % 2 == 0)
                 }
             }
-            .allowsHitTesting(false)
-            .onAppear(perform: seed)
         }
     }
 
@@ -405,10 +411,10 @@ struct GlitterDustView: View {
         }
     }
 
-    private func seed() {
-        guard pool.isEmpty else { return }
+    // Fixed, not @State seeded in onAppear, so the Canvas has its motes from the first frame.
+    private static let motes: [ParticleSpec] = {
         let now = Date.timeIntervalSinceReferenceDate
-        pool = (0..<Self.count).map { index in
+        return (0..<14).map { index in
             var rng = SeededGenerator(seed: index &* 5381 &+ 97)
             let topBand = index % 10 < 7   // most sparkle up by the header
             return ParticleSpec(
@@ -425,7 +431,7 @@ struct GlitterDustView: View {
                 lifetime: Double.random(in: 4.5...8.5, using: &rng)
             )
         }
-    }
+    }()
 }
 
 /// AC's sweep: the number she cleared drifts left, blurs, and breaks into a gust

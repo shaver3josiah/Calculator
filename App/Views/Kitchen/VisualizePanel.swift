@@ -842,7 +842,8 @@ private struct CounterFinishView: View {
 }
 
 /// Slow specular band that glides once across the polished marble (~1.5s) then
-/// rests off-slab for the rest of a ~6.5s loop — the counter-scale echo of
+/// rests off-slab for the rest of a ~6.5s loop, a few times, then stays still —
+/// the counter-scale echo of
 /// AmbientShimmer's glint-then-rest philosophy. Transform-only: a single animated
 /// `.offset` on a static gradient (no TimelineView, no Canvas, no per-frame body
 /// re-eval). Mount is gated to marble + `shimmerOn && !reduceMotion` at the call
@@ -873,7 +874,7 @@ private struct CounterShimmer: View {
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .allowsHitTesting(false)
         .onAppear {
-            withAnimation(.linear(duration: 6.5).repeatForever(autoreverses: false)) {
+            withAnimation(.linear(duration: 6.5).repeatCount(BloomMotion.glintCount, autoreverses: false)) {
                 phase = 1
             }
         }

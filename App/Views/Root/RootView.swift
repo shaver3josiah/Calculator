@@ -68,6 +68,7 @@ struct RootView: View {
         .onChange(of: projectionStore.jumpToGrowEpoch) { _, _ in
             switchTab(.proj)
         }
+        .environment(\.openPage, selectedTab)
         // Hoisted out of the two orientation branches: when `landscape` flips,
         // that whole subtree is rebuilt, and a sheet presented from inside it
         // gets torn down mid-flip (SwiftUI writes false back to the binding).
