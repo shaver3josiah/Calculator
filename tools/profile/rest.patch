@@ -225,7 +225,7 @@ index b5fac55..1ed6816 100644
  
 -    private func seed() {
 -        guard pool.isEmpty else { return }
-+    // Fixed, not @State seeded in onAppear: that way the Canvas kept drawing an empty pool.
++    // Fixed, not @State seeded in onAppear, so the Canvas has its motes from the first frame.
 +    private static let motes: [ParticleSpec] = {
          let now = Date.timeIntervalSinceReferenceDate
 -        pool = (0..<Self.count).map { index in
